@@ -1,0 +1,34 @@
+menu "Radio proxy"
+
+    config PROXY_WIFI_SSID
+        string "Wi-Fi SSID"
+        default ""
+        help
+            Network to join. Leave empty to run without Wi-Fi.
+
+    config PROXY_WIFI_PASSWORD
+        string "Wi-Fi password"
+        default ""
+
+    config PROXY_ID
+        string "Proxy ID"
+        default ""
+        help
+            Lowercase UUID with hyphens that the hub knows this proxy by.
+
+    config PROXY_BROKER_URI
+        string "Broker URI"
+        default ""
+        help
+            The hub's broker, e.g. mqtts://hub.example.com:8883, or mqtt://192.168.1.10 on the
+            local network.
+
+    config PROXY_BROKER_USERNAME
+        string "Broker username"
+        default ""
+
+    config PROXY_BROKER_PASSWORD
+        string "Broker password"
+        default ""
+
+endmenu
