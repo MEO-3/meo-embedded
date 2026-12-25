@@ -6,8 +6,7 @@ static const char *TAG = "MSG";
 
 void MeoMsg::addProp(MeoProp type, MeoWriteHandler onWrite, MeoReadHandler onRead) {
     if (_propCount + _actCount >= MEO_MAX_DECLS) {
-        ESP_LOGE(TAG, "Declaration table full (%u); ignoring prop type %u", MEO_MAX_DECLS,
-                 (uint8_t)type);
+        ESP_LOGE(TAG, "Declaration table full (%u); ignoring prop type %u", MEO_MAX_DECLS, (uint8_t)type);
         return;
     }
     uint8_t access = meoPropMaxAccess(type);
@@ -23,8 +22,7 @@ void MeoMsg::addProp(MeoProp type, MeoWriteHandler onWrite, MeoReadHandler onRea
 
 void MeoMsg::addAct(MeoAct type, MeoInvokeHandler onInvoke) {
     if (_propCount + _actCount >= MEO_MAX_DECLS) {
-        ESP_LOGE(TAG, "Declaration table full (%u); ignoring act type %u", MEO_MAX_DECLS,
-                 (uint8_t)type);
+        ESP_LOGE(TAG, "Declaration table full (%u); ignoring act type %u", MEO_MAX_DECLS, (uint8_t)type);
         return;
     }
     if (!onInvoke) {
@@ -79,8 +77,7 @@ void MeoMsg::handleRequest(const char *payload, size_t length) {
     int op = doc["op"] | 0;
     const char *key = op == OP_INVOKE ? "act" : "prop";
     // Write needs a value; for invoke it is optional, and read ignores it
-    bool valueOk = op == OP_WRITE ? doc["value"].is<int16_t>()
-                                  : doc["value"].isNull() || doc["value"].is<int16_t>();
+    bool valueOk = op == OP_WRITE ? doc["value"].is<int16_t>() : doc["value"].isNull() || doc["value"].is<int16_t>();
     if (op < OP_READ || op > OP_INVOKE || !doc[key].is<uint8_t>() || !valueOk) {
         ESP_LOGW(TAG, "Bad request seq=%u", (unsigned)seq);
         _replyErr(seq, MEO_ERR_BAD_REQUEST);

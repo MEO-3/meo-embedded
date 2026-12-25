@@ -15,9 +15,7 @@ bool MeoMqtt::begin(MeoEventQueue *events, const char *host, uint16_t port, cons
     config.network.reconnect_timeout_ms = 5000;
 
     _client = esp_mqtt_client_init(&config);
-    return _client &&
-           esp_mqtt_client_register_event(_client, MQTT_EVENT_ANY, &_onEvent, this) == ESP_OK &&
-           esp_mqtt_client_start(_client) == ESP_OK;
+    return _client && esp_mqtt_client_register_event(_client, MQTT_EVENT_ANY, &_onEvent, this) == ESP_OK && esp_mqtt_client_start(_client) == ESP_OK;
 }
 
 void MeoMqtt::reconnect() {

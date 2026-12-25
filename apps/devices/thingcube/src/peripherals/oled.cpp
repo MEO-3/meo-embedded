@@ -41,9 +41,7 @@ bool oledBegin(i2c_master_bus_handle_t bus) {
         return false;
     }
     // Mirrored both ways, so the header pins are at the top of the module
-    if (esp_lcd_panel_reset(created) != ESP_OK || esp_lcd_panel_init(created) != ESP_OK ||
-        esp_lcd_panel_mirror(created, true, true) != ESP_OK ||
-        esp_lcd_panel_disp_on_off(created, true) != ESP_OK) {
+    if (esp_lcd_panel_reset(created) != ESP_OK || esp_lcd_panel_init(created) != ESP_OK || esp_lcd_panel_mirror(created, true, true) != ESP_OK || esp_lcd_panel_disp_on_off(created, true) != ESP_OK) {
         return false;
     }
     panel = created;

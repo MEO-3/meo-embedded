@@ -15,15 +15,7 @@ static const char *TAG = "BOT";
 static MeoDevice meo;
 
 // Prop indexes, in withProp() order
-enum {
-    MOTOR_1,
-    SERVO_1 = MOTOR_1 + MOTOR_COUNT,
-    BUZZER = SERVO_1 + SERVO_COUNT,
-    LED_1,
-    BUTTON = LED_1 + LED_COUNT,
-    TEMP,
-    HUMID
-};
+enum { MOTOR_1, SERVO_1 = MOTOR_1 + MOTOR_COUNT, BUZZER = SERVO_1 + SERVO_COUNT, LED_1, BUTTON = LED_1 + LED_COUNT, TEMP, HUMID };
 
 // Write handlers are plain function pointers, so each motor, servo and LED gets its own instance.
 template <uint8_t I> static bool writeMotor(int16_t v) {
@@ -103,6 +95,7 @@ extern "C" void app_main() {
     peripheralsBegin();
 
     // Temperature and humidity have no read handlers: reads answer the last value sent.
+    // clang-format off
     meo.withModel("ThingBot")
         .withFwVersion("1.0.0")
         .withProp(MeoProp::Speed, writeMotor<0>)
@@ -122,6 +115,7 @@ extern "C" void app_main() {
         .withProp(MeoProp::Humidity)
         .withAct(MeoAct::Identify, identify)
         .withOnline(onOnline);
+    // clang-format on
     if (!meo.begin()) {
         ESP_LOGE(TAG, "begin() failed - halting");
         return;

@@ -6,30 +6,24 @@
 
 static const char *TAG = "PROV";
 
-bool MeoBleProvision::begin(MeoBle *ble, MeoStorage *storage, MeoEventQueue *events,
-                            const char *deviceInfo) {
+bool MeoBleProvision::begin(MeoBle *ble, MeoStorage *storage, MeoEventQueue *events, const char *deviceInfo) {
     _storage = storage;
     _events = events;
 
     NimBLEService *svc = ble->createService(MEO_BLE_PROV_SERV_UUID);
     if (!svc)
         return false;
-    NimBLECharacteristic *mac =
-        svc->createCharacteristic(CH_UUID_DEVICE_MAC, NIMBLE_PROPERTY::READ);
-    NimBLECharacteristic *config =
-        svc->createCharacteristic(CH_UUID_NETWORK_CONFIG, NIMBLE_PROPERTY::WRITE);
-    NimBLECharacteristic *info =
-        svc->createCharacteristic(CH_UUID_DEVICE_INFO, NIMBLE_PROPERTY::READ);
-    _chStatus = svc->createCharacteristic(CH_UUID_PROVISION_STATUS,
-                                          NIMBLE_PROPERTY::READ | NIMBLE_PROPERTY::NOTIFY);
+    NimBLECharacteristic *mac = svc->createCharacteristic(CH_UUID_DEVICE_MAC, NIMBLE_PROPERTY::READ);
+    NimBLECharacteristic *config = svc->createCharacteristic(CH_UUID_NETWORK_CONFIG, NIMBLE_PROPERTY::WRITE);
+    NimBLECharacteristic *info = svc->createCharacteristic(CH_UUID_DEVICE_INFO, NIMBLE_PROPERTY::READ);
+    _chStatus = svc->createCharacteristic(CH_UUID_PROVISION_STATUS, NIMBLE_PROPERTY::READ | NIMBLE_PROPERTY::NOTIFY);
     if (!mac || !config || !info || !_chStatus)
         return false;
 
     uint8_t addr[6] = {};
     esp_read_mac(addr, ESP_MAC_WIFI_STA);
     char macText[18];
-    snprintf(macText, sizeof(macText), "%02X:%02X:%02X:%02X:%02X:%02X", addr[0], addr[1], addr[2],
-             addr[3], addr[4], addr[5]);
+    snprintf(macText, sizeof(macText), "%02X:%02X:%02X:%02X:%02X:%02X", addr[0], addr[1], addr[2], addr[3], addr[4], addr[5]);
     mac->setValue(std::string(macText));
     info->setValue(std::string(deviceInfo));
     ble->setCharWriteHandler(config, &MeoBleProvision::_onWriteStatic, this);
@@ -73,9 +67,7 @@ void MeoBleProvision::_onWrite(NimBLECharacteristic *ch) {
         return;
     }
 
-    if (!_storage->saveString("wifi_ssid", ssid) || !_storage->saveString("wifi_pass", password) ||
-        !_storage->saveString("mq_host", brokerHost) ||
-        !_storage->saveShort("mq_port", (int16_t)brokerPort)) {
+    if (!_storage->saveString("wifi_ssid", ssid) || !_storage->saveString("wifi_pass", password) || !_storage->saveString("mq_host", brokerHost) || !_storage->saveShort("mq_port", (int16_t)brokerPort)) {
         _fail("Could not save network config");
         return;
     }

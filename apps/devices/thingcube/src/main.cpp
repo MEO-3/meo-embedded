@@ -57,8 +57,7 @@ static void update() {
     mpuRead(m);
 
     ESP_LOGI(TAG, "%.1fC %.1f%%", t, h);
-    ESP_LOGI(TAG, "a=%.2f,%.2f,%.2f g=%.2f,%.2f,%.2f %.1fC", m.ax, m.ay, m.az, m.gx, m.gy, m.gz,
-             m.tempC);
+    ESP_LOGI(TAG, "a=%.2f,%.2f,%.2f g=%.2f,%.2f,%.2f %.1fC", m.ax, m.ay, m.az, m.gx, m.gy, m.gz, m.tempC);
 
     if (isnan(t)) {
         oledText("ThingCube", "Sensor?", "no DHT11 reading");
@@ -93,10 +92,12 @@ extern "C" void app_main() {
     oledText("ThingCube", "starting...");
 
     // The edge's reads answer the last value sent, so the properties need no read handlers.
+    // clang-format off
     meo.withModel("ThingCube")
         .withFwVersion("1.0.0")
         .withProp(MeoProp::Temperature)
         .withProp(MeoProp::Humidity);
+    // clang-format on
     if (!meo.begin()) {
         ESP_LOGE(TAG, "begin() failed - halting");
         return;

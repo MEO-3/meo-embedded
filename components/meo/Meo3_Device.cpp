@@ -16,8 +16,7 @@ MeoDevice &MeoDevice::withFwVersion(const char *version) {
     return *this;
 }
 
-MeoDevice &MeoDevice::withProp(MeoProp type, MeoMsg::MeoWriteHandler onWrite,
-                               MeoMsg::MeoReadHandler onRead) {
+MeoDevice &MeoDevice::withProp(MeoProp type, MeoMsg::MeoWriteHandler onWrite, MeoMsg::MeoReadHandler onRead) {
     _msg.addProp(type, onWrite, onRead);
     return *this;
 }
@@ -85,8 +84,7 @@ bool MeoDevice::begin() {
     uint8_t mac[6] = {};
     esp_read_mac(mac, ESP_MAC_WIFI_STA);
     char id[13];
-    snprintf(id, sizeof(id), "%02x%02x%02x%02x%02x%02x", mac[0], mac[1], mac[2], mac[3], mac[4],
-             mac[5]);
+    snprintf(id, sizeof(id), "%02x%02x%02x%02x%02x%02x", mac[0], mac[1], mac[2], mac[3], mac[4], mac[5]);
     _deviceId = id;
 
     // 512 B is the BLE attribute max; an oversized report is served empty, so the
@@ -103,8 +101,7 @@ bool MeoDevice::begin() {
         return false;
     }
 
-    return xTaskCreate([](void *self) { static_cast<MeoDevice *>(self)->_run(); }, "meo", 6144,
-                       this, 5, nullptr) == pdPASS;
+    return xTaskCreate([](void *self) { static_cast<MeoDevice *>(self)->_run(); }, "meo", 6144, this, 5, nullptr) == pdPASS;
 }
 
 void MeoDevice::_run() {

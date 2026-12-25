@@ -24,12 +24,8 @@ bool MeoWifi::begin(MeoEventQueue *events) {
         return false;
 
     wifi_init_config_t init = WIFI_INIT_CONFIG_DEFAULT();
-    return esp_wifi_init(&init) == ESP_OK &&
-           esp_wifi_set_storage(WIFI_STORAGE_RAM) == ESP_OK && // MeoStorage keeps the credentials
-           esp_event_handler_register(WIFI_EVENT, WIFI_EVENT_STA_DISCONNECTED, &_onEvent, this) ==
-               ESP_OK &&
-           esp_event_handler_register(IP_EVENT, IP_EVENT_STA_GOT_IP, &_onEvent, this) == ESP_OK &&
-           esp_wifi_set_mode(WIFI_MODE_STA) == ESP_OK && esp_wifi_start() == ESP_OK;
+    return esp_wifi_init(&init) == ESP_OK && esp_wifi_set_storage(WIFI_STORAGE_RAM) == ESP_OK && // MeoStorage keeps the credentials
+           esp_event_handler_register(WIFI_EVENT, WIFI_EVENT_STA_DISCONNECTED, &_onEvent, this) == ESP_OK && esp_event_handler_register(IP_EVENT, IP_EVENT_STA_GOT_IP, &_onEvent, this) == ESP_OK && esp_wifi_set_mode(WIFI_MODE_STA) == ESP_OK && esp_wifi_start() == ESP_OK;
 }
 
 bool MeoWifi::connect(const std::string &ssid, const std::string &pass) {
@@ -63,8 +59,7 @@ void MeoWifi::_onEvent(void *ctx, esp_event_base_t base, int32_t id, void *data)
         return;
     }
 
-    ESP_LOGW(TAG, "Disconnected, reason %u",
-             static_cast<wifi_event_sta_disconnected_t *>(data)->reason);
+    ESP_LOGW(TAG, "Disconnected, reason %u", static_cast<wifi_event_sta_disconnected_t *>(data)->reason);
     if (self->_connected.exchange(false))
         self->_events->post(MeoEventType::WifiLost);
     esp_timer_start_once(self->_retryTimer, RETRY_INTERVAL_US);

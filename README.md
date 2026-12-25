@@ -13,17 +13,17 @@ Firmware for MEO 3 devices, on ESP-IDF with PlatformIO. The shared `meo` compone
 
 | App | Board | Hardware |
 |-----|-------|----------|
-| `apps/thingcube` | ESP32-C3-DevKitC-02 | DHT11, MPU6050, SSD1306 |
-| `apps/thingbot` | ESP32-C3-DevKitM-1 | PCA9685 (motors, servos, buzzer, LEDs), button, DHT11 |
+| `apps/devices/thingcube` | ESP32-C3-DevKitC-02 | DHT11, MPU6050, SSD1306 |
+| `apps/devices/thingbot` | ESP32-C3-DevKitM-1 | PCA9685 (motors, servos, buzzer, LEDs), button, DHT11 |
 
 ## Build
 
 Each app is its own PlatformIO project:
 
 ```bash
-pio run -d apps/thingcube              # build
-pio run -d apps/thingcube -t upload    # flash
-pio device monitor -d apps/thingcube   # logs, over the native USB port
+pio run -d apps/devices/thingcube              # build
+pio run -d apps/devices/thingcube -t upload    # flash
+pio device monitor -d apps/devices/thingcube   # logs, over the native USB port
 ```
 
 ## The meo component

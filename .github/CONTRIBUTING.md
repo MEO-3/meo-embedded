@@ -14,7 +14,7 @@ This is the ESP32 firmware that runs on MEO 3 devices. It's one of four independ
   - `msg/` — property and action tables, JSON messages and error codes (`MeoMsg`, `Meo3_MsgErr.h`)
   - `storage/` — persisted network config (`MeoStorage`)
 - `components/drivers/` — hardware drivers that more than one app uses
-- `apps/<name>/` — one PlatformIO project per product; drivers only it uses are in `src/peripherals/`
+- `apps/devices/<name>/` — one PlatformIO project per product; drivers only it uses are in `src/peripherals/`
 - `docs/specs/specs__lib_api.md` — `meo` component API
 
 ## Build, flash, monitor

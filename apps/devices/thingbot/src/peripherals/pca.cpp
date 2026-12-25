@@ -47,8 +47,7 @@ bool pcaBegin(i2c_master_bus_handle_t bus) {
     esp_timer_create_args_t timer = {};
     timer.callback = [](void *) { setDuty(BUZZER_CH, 0); };
     timer.name = "beep";
-    if (esp_timer_create(&timer, &beepTimer) != ESP_OK ||
-        i2c_master_probe(bus, PCA9685_ADDR, TIMEOUT_MS) != ESP_OK) {
+    if (esp_timer_create(&timer, &beepTimer) != ESP_OK || i2c_master_probe(bus, PCA9685_ADDR, TIMEOUT_MS) != ESP_OK) {
         return false;
     }
     i2c_device_config_t config = {};
@@ -60,8 +59,7 @@ bool pcaBegin(i2c_master_bus_handle_t bus) {
 
     // The chip keeps its outputs through an ESP32 reset, so turn them off first. Analog servos
     // expect ~60 Hz: 25 MHz / (4096 * 60) - 1 = 101. The prescaler only changes during sleep.
-    bool ok = writeReg(REG_ALL_OFF_H, 0x10) && writeReg(REG_MODE1, MODE1_SLEEP) &&
-              writeReg(REG_PRESCALE, 101) && writeReg(REG_MODE1, MODE1_AUTO_INCREMENT);
+    bool ok = writeReg(REG_ALL_OFF_H, 0x10) && writeReg(REG_MODE1, MODE1_SLEEP) && writeReg(REG_PRESCALE, 101) && writeReg(REG_MODE1, MODE1_AUTO_INCREMENT);
     vTaskDelay(pdMS_TO_TICKS(10)); // the oscillator needs 500 us to start
     return ok;
 }

@@ -28,8 +28,7 @@ class MeoDevice {
     // boot), a write without one replies MEO_ERR_OP_NOT_SUPPORTED. A handler the type does not
     // allow rejects the property. Changing the declarations after provisioning requires
     // re-provisioning.
-    MeoDevice &withProp(MeoProp type, MeoMsg::MeoWriteHandler onWrite = nullptr,
-                        MeoMsg::MeoReadHandler onRead = nullptr);
+    MeoDevice &withProp(MeoProp type, MeoMsg::MeoWriteHandler onWrite = nullptr, MeoMsg::MeoReadHandler onRead = nullptr);
 
     // Declare an action before begin(); its index is its order among the actions. onInvoke gets
     // the edge's argument, 0 when it sends none.
