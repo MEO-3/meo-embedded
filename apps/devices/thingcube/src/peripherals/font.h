@@ -3,9 +3,9 @@
 #include <stdint.h>
 
 // 5x7 font for printable ASCII. A glyph is 5 columns, left to right, lowest bit on top.
-static const int FONT_WIDTH = 5;
-static const char FONT_FIRST = ' ';
-static const char FONT_LAST = '~';
+#define FONT_WIDTH 5
+#define FONT_FIRST ' '
+#define FONT_LAST '~'
 
 static const uint8_t FONT[][FONT_WIDTH] = {
     {0x00, 0x00, 0x00, 0x00, 0x00}, // space

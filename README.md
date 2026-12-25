@@ -30,29 +30,33 @@ pio device monitor -d apps/devices/thingcube   # logs, over the native USB port
 
 - Advertises BLE provisioning and walks the MEO provisioning GATT contract
 - Joins Wi-Fi with the credentials the edge writes, and reconnects by itself
-- Uses the board MAC as the stable device identity — no device IDs or MQTT credentials to configure
+- Uses the `devId` the edge assigns during provisioning in its MQTT topics and as its client id
 - Reports device model, firmware version, and declared properties and actions to the edge during provisioning
 
-```cpp
-#include <Meo3.h>
+```c
+#include <meo.h>
 
-static MeoDevice meo;
+// Prop indexes
+enum { TEMP, MOTOR, PROP_COUNT };
 
-// Prop indexes, in withProp() order
-enum { TEMP, MOTOR };
+static bool set_motor(uint8_t idx, int16_t speed) { /* ... */ return true; }
 
-static bool setMotor(int16_t speed) { /* ... */ return true; }
+// The edge reads these off the BLE device info characteristic during provisioning
+static const meo_prop_t props[PROP_COUNT] = {
+    [TEMP] = {.type = MEO_PROP_TEMPERATURE},
+    [MOTOR] = {.type = MEO_PROP_SPEED, .on_write = set_motor},
+};
 
-extern "C" void app_main() {
-    // Declare properties before begin() — the edge reads them off the BLE
-    // device info characteristic during provisioning.
-    meo.withModel("Classroom Weather Station")
-        .withProp(MeoProp::Temperature)
-        .withProp(MeoProp::Generic, setMotor)
-        .begin();
+void app_main(void) {
+    const meo_config_t config = {
+        .model = "Classroom Weather Station",
+        .props = props,
+        .prop_count = PROP_COUNT,
+    };
+    ESP_ERROR_CHECK(meo_start(&config));
 
     // Later, from any task:
-    // meo.sendNotify(TEMP, 2345); // 23.45 °C, values are x100
+    // meo_notify(TEMP, 2345); // 23.45 °C, values are x100
 }
 ```
 

@@ -5,14 +5,15 @@ This is the ESP32 firmware that runs on MEO 3 devices. It's one of four independ
 ## Repo layout
 
 - `components/meo/` — the device component, one subfolder per concern:
-  - `Meo3_Device.{h,cpp}` — `MeoDevice`, the main entry point (device task, lifecycle, property and action declaration)
-  - `Meo3_Event.{h,cpp}` — the queue that carries Wi-Fi, MQTT and BLE events to the device task
-  - `wifi/` — Wi-Fi station (`MeoWifi`)
-  - `ble/` — thin NimBLE wrapper (`MeoBle`)
-  - `provision/` — BLE provisioning GATT service (`MeoBleProvision`)
-  - `mqtt/` — MQTT client wrapper (`MeoMqtt`)
-  - `msg/` — property and action tables, JSON messages and error codes (`MeoMsg`, `Meo3_MsgErr.h`)
-  - `storage/` — persisted network config (`MeoStorage`)
+  - `include/` — the public API: `meo.h`, and the property and action types in `meo_types.h`
+  - `meo_device.c` — `meo_start`, the device task and lifecycle
+  - `meo_event.{h,c}` — the queue that carries Wi-Fi, MQTT and BLE events to the device task
+  - `wifi/` — Wi-Fi station
+  - `ble/` — NimBLE setup and advertising
+  - `provision/` — BLE provisioning GATT service
+  - `mqtt/` — MQTT client
+  - `msg/` — property and action tables, JSON messages and error codes
+  - `storage/` — persisted network config
 - `components/drivers/` — hardware drivers that more than one app uses
 - `apps/devices/<name>/` — one PlatformIO project per product; drivers only it uses are in `src/peripherals/`
 - `docs/specs/specs__lib_api.md` — `meo` component API
@@ -28,7 +29,7 @@ See the [README](../README.md#build). There's no test suite yet.
 
 ## Threads
 
-Wi-Fi, MQTT and BLE callbacks run on their own tasks and only post to `MeoEventQueue`. The device task handles the events and calls every property, action and online handler, so handlers never run at the same time as each other. They do run alongside the app's own loop.
+Wi-Fi, MQTT and BLE callbacks run on their own tasks and only post to the event queue. The device task handles the events and calls every property, action and online handler, so handlers never run at the same time as each other. They do run alongside the app's own loop.
 
 ## Wire contract
 
@@ -36,6 +37,8 @@ Wi-Fi, MQTT and BLE callbacks run on their own tasks and only post to `MeoEventQ
 
 ## Conventions
 
+- Plain C. Strings live in fixed-size `char` buffers.
+- Public names start with `meo_` / `MEO_`; everything else in a `.c` file is `static`.
 - Format with the checked-in `.clang-format`.
 - Commits: small and scoped; Conventional Commits style (`feat:`, `fix:`, `refactor:`, `docs:`) matches existing history.
 - Don't commit Wi-Fi credentials, device keys, or other runtime config.

@@ -1,4 +1,2 @@
 dependencies:
   idf: ">=5.5"
-  h2zero/esp-nimble-cpp: "2.6.0"
-  bblanchon/arduinojson: "7.4.3"

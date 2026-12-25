@@ -8,34 +8,35 @@
 #include "../pins.h"
 #include "font.h"
 
-static const int WIDTH = 128;
-static const int HEIGHT = 64;
+#define WIDTH 128
+#define HEIGHT 64
 
-static esp_lcd_panel_handle_t panel = nullptr;
+static esp_lcd_panel_handle_t panel = NULL;
 
-bool oledBegin(i2c_master_bus_handle_t bus) {
+bool oled_begin(i2c_master_bus_handle_t bus) {
     if (i2c_master_probe(bus, OLED_ADDR, 100) != ESP_OK) {
         return false;
     }
 
-    esp_lcd_panel_io_i2c_config_t ioConfig = {};
-    ioConfig.dev_addr = OLED_ADDR;
-    ioConfig.scl_speed_hz = 400000;
-    ioConfig.control_phase_bytes = 1;
-    ioConfig.dc_bit_offset = 6;
-    ioConfig.lcd_cmd_bits = 8;
-    ioConfig.lcd_param_bits = 8;
+    const esp_lcd_panel_io_i2c_config_t io_config = {
+        .dev_addr = OLED_ADDR,
+        .scl_speed_hz = 400000,
+        .control_phase_bytes = 1,
+        .dc_bit_offset = 6,
+        .lcd_cmd_bits = 8,
+        .lcd_param_bits = 8,
+    };
     esp_lcd_panel_io_handle_t io;
-    if (esp_lcd_new_panel_io_i2c(bus, &ioConfig, &io) != ESP_OK) {
+    if (esp_lcd_new_panel_io_i2c(bus, &io_config, &io) != ESP_OK) {
         return false;
     }
 
-    esp_lcd_panel_ssd1306_config_t vendor = {};
-    vendor.height = HEIGHT;
-    esp_lcd_panel_dev_config_t config = {};
-    config.reset_gpio_num = -1; // no reset pin
-    config.bits_per_pixel = 1;
-    config.vendor_config = &vendor;
+    esp_lcd_panel_ssd1306_config_t vendor = {.height = HEIGHT};
+    const esp_lcd_panel_dev_config_t config = {
+        .reset_gpio_num = -1, // no reset pin
+        .bits_per_pixel = 1,
+        .vendor_config = &vendor,
+    };
     esp_lcd_panel_handle_t created;
     if (esp_lcd_new_panel_ssd1306(io, &config, &created) != ESP_OK) {
         return false;
@@ -48,7 +49,7 @@ bool oledBegin(i2c_master_bus_handle_t bus) {
     return true;
 }
 
-void oledText(const char *l1, const char *l2, const char *l3, const char *l4) {
+void oled_text(const char *l1, const char *l2, const char *l3, const char *l4) {
     if (!panel) {
         return;
     }
