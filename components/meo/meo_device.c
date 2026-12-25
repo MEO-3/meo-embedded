@@ -228,8 +228,12 @@ esp_err_t meo_start(const meo_config_t *config) {
         info[0] = '\0';
     }
 
-    char name[64];
-    snprintf(name, sizeof(name), "MEO-Setup-%s", s_config.model);
+    // The end of the MAC tells devices of one model apart. A long model is cut to keep it, since a
+    // BLE name holds 29 characters.
+    uint8_t mac[6] = {0};
+    esp_read_mac(mac, ESP_MAC_WIFI_STA);
+    char name[30];
+    snprintf(name, sizeof(name), "%.24s %02X%02X", s_config.model, mac[4], mac[5]);
     if (!meo_provision_start(name, info)) {
         ESP_LOGE(TAG, "BLE provisioning init failed");
         return ESP_FAIL;
