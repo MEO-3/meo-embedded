@@ -1,30 +1,37 @@
-# MEO Open Specification: Arduino library API
+# MEO Open Specification: Device library API
 
-`#include <Meo3.h>`, one `MeoDevice` per sketch.
+`#include <Meo3.h>`, one `MeoDevice` per firmware.
 
 ## Lifecycle
 
 | Call | Where | Does |
 |------|-------|------|
 | `MeoDevice()` | global | Creates the device |
-| `withX(...)` | `setup()`, before `begin()` | Configures the device; each returns the device, so calls chain |
-| `begin()` → `bool` | `setup()` | Starts storage, BLE and provisioning; connects if Wi-Fi is stored. `false` if storage or BLE init fails |
-| `loop()` | every `loop()` | Drives provisioning, Wi-Fi and messaging |
+| `withX(...)` | before `begin()` | Configures the device; each returns the device, so calls chain |
+| `begin()` → `bool` | once | Starts storage, Wi-Fi, BLE provisioning and the device task, and returns without waiting for a connection. `false` if one of them fails to start |
 
 ```cpp
-MeoDevice meo;
+static MeoDevice meo;
 
-void setup() {
+extern "C" void app_main() {
     meo.withModel("Weather Station")
-       .withProp(MeoProp::Temperature, nullptr, readTemp)
-       .withProp(MeoProp::Button)
-       .withAct(MeoAct::Identify, blink)
-       .begin();
+        .withProp(MeoProp::Temperature, nullptr, readTemp)
+        .withProp(MeoProp::Button)
+        .withAct(MeoAct::Identify, blink)
+        .begin();
 }
 
 // meo.sendNotify(0, 2345);  // temperature changed
 // meo.sendNotify(1, 2);     // button double press
 ```
+
+The device joins the Wi-Fi network it was provisioned with. If it has none, or cannot join within 15 s, it advertises over BLE; meanwhile it keeps retrying the network it has.
+
+## Handlers
+
+Every handler runs on the device task, one at a time. A slow handler delays the next request, so start long work elsewhere. `sendNotify` and the [status](#status) calls are safe from any task.
+
+`withOnline(onOnline)` sets `void fn(bool online)`, called with `true` once the edge can reach the device and with `false` when the link drops. No `onWrite` or `onInvoke` runs between a `false` and the next `true`, so it is the place to stop anything that must not run unattended.
 
 ## Device info
 
@@ -67,7 +74,7 @@ The declared access is the type's access, without write when `onWrite` is unset,
 
 | Call | True when |
 |------|-----------|
-| `isProvisioned()` | Wi-Fi is connected and the MAC identity is set |
+| `isProvisioned()` | the device has joined Wi-Fi since boot |
 | `isWifiConnected()` | Wi-Fi is connected |
 | `isMqttConnected()` | the broker connection is up |
 
@@ -75,5 +82,5 @@ The declared access is the type's access, without write when `onWrite` is unset,
 
 | Call | Does |
 |------|------|
-| `withWifi(ssid, pass)` | Connects with these credentials in `begin()`, skipping BLE provisioning |
+| `withWifi(ssid, pass)` | Connects with these credentials in `begin()`, instead of the provisioned ones |
 | `withBroker(host, port = 1883)` | Overrides the broker; pairs with `withWifi` |

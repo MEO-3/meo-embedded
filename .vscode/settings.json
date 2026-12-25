@@ -1,8 +1,4 @@
 {
-    "idf.pythonInstallPath": "/usr/bin/python3",
-    "files.associations": {
-        "*.ino": "cpp"
-    },
     "C_Cpp.formatting": "clangFormat",
     "C_Cpp.clang_format_style": "file",
     "[cpp]": {
