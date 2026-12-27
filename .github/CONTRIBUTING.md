@@ -24,11 +24,11 @@ This is the ESP32 firmware that runs on MEO 3 devices and radio proxies. It's on
 - `apps/devices/<name>/` — one PlatformIO project per product; drivers only it uses are in `src/peripherals/`
 - `apps/radio_proxies/<name>/` — one PlatformIO project per proxy board
 - `tools/flasher/` — desktop tool to configure, build and flash the apps; a uv project
-- `docs/specs/specs__lib_api.md` — `meo_device` component API
+- `docs/` — guides, and the `meo_device` API in `specs/specs__lib_api.md`
 
 ## Build, flash, monitor
 
-See the [README](../README.md#build). There's no test suite yet.
+See [Build and flash](../docs/build.md). There's no test suite yet.
 
 - The PlatformIO platform is pinned to an exact version, which also pins ESP-IDF. Change it in every app together.
 - An app's `CMakeLists.txt` names each component it uses. Don't add all of `components/`: ESP-IDF builds everything it finds there, and `meo_device` and `meo_radioproxy` need different radios.
