@@ -12,6 +12,7 @@ from tkinter import messagebox, ttk
 from typing import NamedTuple
 
 import serial
+import sv_ttk
 
 REPO = Path(__file__).resolve().parents[2]
 ANSI = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
@@ -21,6 +22,7 @@ POLL_MS = 50
 
 
 class Setting(NamedTuple):
+    group: str
     key: str
     label: str
     is_int: bool = False
@@ -30,17 +32,17 @@ class Setting(NamedTuple):
 PROXY_ID = "PROXY_ID"
 BROKER_URI = "PROXY_BROKER_URI"
 SETTINGS = [
-    Setting("PROXY_WIFI_SSID", "Wi-Fi SSID"),
-    Setting("PROXY_WIFI_PASSWORD", "Wi-Fi password", is_secret=True),
-    Setting(PROXY_ID, "Proxy ID", is_int=True),
-    Setting(BROKER_URI, "Broker URI"),
-    Setting("PROXY_BROKER_USERNAME", "Broker username"),
-    Setting("PROXY_BROKER_PASSWORD", "Broker password", is_secret=True),
+    Setting("Wi-Fi", "PROXY_WIFI_SSID", "SSID"),
+    Setting("Wi-Fi", "PROXY_WIFI_PASSWORD", "Password", is_secret=True),
+    Setting("Hub", PROXY_ID, "Proxy ID", is_int=True),
+    Setting("Hub", BROKER_URI, "Broker URI"),
+    Setting("Hub", "PROXY_BROKER_USERNAME", "Username"),
+    Setting("Hub", "PROXY_BROKER_PASSWORD", "Password", is_secret=True),
 ]
 
 
-def find_apps():
-    return {path.parent.name: path.parent for path in sorted(REPO.glob("apps/*/*/platformio.ini"))}
+def find_apps(kind):
+    return {path.parent.name: path.parent for path in sorted(REPO.glob(f"apps/{kind}/*/platformio.ini"))}
 
 
 def find_ports():
@@ -162,80 +164,38 @@ class Runner:
         self.output.put(code)
 
 
-class Window(tk.Tk):
-    def __init__(self):
-        super().__init__()
-        self.title("MEO 3 flasher")
-        self.geometry("900x600")
-        self.runner = Runner()
-        self.apps = find_apps()
-        self.app = tk.StringVar(value=next(iter(self.apps)))
-        self.port = tk.StringVar()
-        self.values = {}
+class SettingsForm(ttk.Frame):
+    """Edits the settings of one app; empty if it has none."""
 
-        top = ttk.Frame(self, padding=8)
-        top.pack(fill="x")
-        ttk.Label(top, text="App").pack(side="left")
-        self.app_box = ttk.Combobox(top, textvariable=self.app, values=list(self.apps), state="readonly")
-        self.app_box.pack(side="left", padx=(4, 16))
-        self.app_box.bind("<<ComboboxSelected>>", lambda _: self.show_settings())
-        ttk.Label(top, text="Port").pack(side="left")
-        self.port_box = ttk.Combobox(top, textvariable=self.port, state="readonly")
-        self.port_box.pack(side="left", padx=4)
-        ttk.Button(top, text="Refresh", command=self.refresh_ports).pack(side="left")
-
-        self.form = ttk.Frame(self, padding=(8, 0))
-        self.form.pack(fill="x")
-        self.form.columnconfigure((1, 3), weight=1)
-
-        actions = ttk.Frame(self, padding=8)
-        actions.pack(fill="x")
-        self.buttons = [
-            ttk.Button(actions, text="Build", command=self.build),
-            ttk.Button(actions, text="Flash", command=self.flash),
-            ttk.Button(actions, text="Monitor", command=self.monitor),
-        ]
-        self.stop_button = ttk.Button(actions, text="Stop", command=self.runner.stop, state="disabled")
-        for button in [*self.buttons, self.stop_button]:
-            button.pack(side="left", padx=(0, 4))
-
-        log = ttk.Frame(self, padding=(8, 0, 8, 8))
-        log.pack(fill="both", expand=True)
-        self.log = tk.Text(log, state="disabled", wrap="char", font="TkFixedFont")
-        scroll = ttk.Scrollbar(log, command=self.log.yview)
-        self.log.configure(yscrollcommand=scroll.set)
-        scroll.pack(side="right", fill="y")
-        self.log.pack(fill="both", expand=True)
-
-        self.protocol("WM_DELETE_WINDOW", self.close)
-        self.show_settings()
-        self.refresh_ports()
-        self.poll()
-
-    @property
-    def app_dir(self):
-        return self.apps[self.app.get()]
-
-    def show_settings(self):
-        for child in self.form.winfo_children():
-            child.destroy()
-        settings = app_settings(self.app_dir)
-        saved = load_settings(sdkconfig_path(self.app_dir), settings)
+    def __init__(self, parent, app):
+        super().__init__(parent)
+        self.app = app
+        settings = app_settings(app)
+        saved = load_settings(sdkconfig_path(app), settings)
         self.values = {key: tk.StringVar(value=value) for key, value in saved.items()}
-        for i, setting in enumerate(settings):
-            row, column = i // 2, i % 2 * 2
-            ttk.Label(self.form, text=setting.label).grid(row=row, column=column, sticky="w", padx=4)
-            show = "•" if setting.is_secret else ""
-            entry = ttk.Entry(self.form, textvariable=self.values[setting.key], show=show)
-            entry.grid(row=row, column=column + 1, sticky="ew", padx=4, pady=2)
-        if not settings:
-            self.form.configure(height=1)  # an emptied frame keeps its old size
 
-    def refresh_ports(self):
-        ports = find_ports()
-        self.port_box["values"] = ports
-        if self.port.get() not in ports:
-            self.port.set(ports[0] if ports else "")
+        for column, name in enumerate(dict.fromkeys(setting.group for setting in settings)):
+            group = ttk.LabelFrame(self, text=name, padding=12)
+            group.grid(row=0, column=column, sticky="nsew", padx=(16 if column else 0, 0), pady=(0, 16))
+            group.columnconfigure(1, weight=1)
+            self.columnconfigure(column, weight=1, uniform="group")
+            for row, setting in enumerate(setting for setting in settings if setting.group == name):
+                self.add_field(group, row, setting)
+
+    def add_field(self, group, row, setting):
+        ttk.Label(group, text=setting.label).grid(row=row, column=0, sticky="w", padx=(0, 12))
+        entry = ttk.Entry(group, textvariable=self.values[setting.key])
+        entry.grid(row=row, column=1, sticky="ew", pady=4, columnspan=1 if setting.is_secret else 2)
+        if setting.is_secret:
+            entry["show"] = "•"
+            toggle = ttk.Button(group, text="Show", width=5)
+            toggle["command"] = lambda: self.toggle_secret(entry, toggle)
+            toggle.grid(row=row, column=2, padx=(8, 0))
+
+    def toggle_secret(self, entry, toggle):
+        hidden = bool(entry["show"])
+        entry["show"] = "" if hidden else "•"
+        toggle["text"] = "Hide" if hidden else "Show"
 
     def save(self):
         values = {key: value.get() for key, value in self.values.items()}
@@ -243,8 +203,98 @@ class Window(tk.Tk):
         if error:
             messagebox.showerror("Invalid settings", error)
             return False
-        save_settings(sdkconfig_path(self.app_dir), app_settings(self.app_dir), values)
+        save_settings(sdkconfig_path(self.app), app_settings(self.app), values)
         return True
+
+
+class Window(tk.Tk):
+    def __init__(self):
+        super().__init__()
+        self.title("MEO 3 flasher")
+        self.geometry("1080x760")
+        self.minsize(960, 600)
+        sv_ttk.set_theme("light")
+        self.runner = Runner()
+        self.port = tk.StringVar()
+        self.status = tk.StringVar(value="Ready")
+
+        self.sidebar = ttk.Frame(self, padding=16)
+        self.sidebar.pack(side="left", fill="y")
+        ttk.Separator(self, orient="vertical").pack(side="left", fill="y")
+        main = ttk.Frame(self, padding=16)
+        main.pack(side="left", fill="both", expand=True)
+
+        self.board = tk.StringVar()
+        ttk.Label(main, textvariable=self.board, font="SunValleySubtitleFont").pack(anchor="w", pady=(0, 16))
+        self.form_area = ttk.Frame(main)
+        self.form_area.pack(fill="x")
+        self.forms = {}
+        ttk.Style().configure("Board.Toggle.TButton", anchor="w")
+        self.add_boards("Devices", "devices")
+        self.add_boards("Radio proxies", "radio_proxies")
+        self.board.set(next(iter(self.forms)))
+        self.show_form()
+
+        actions = ttk.Frame(main)
+        actions.pack(fill="x", pady=(0, 16))
+        ttk.Label(actions, text="Port").pack(side="left", padx=(0, 8))
+        self.port_box = ttk.Combobox(actions, textvariable=self.port, state="readonly", width=16)
+        self.port_box.pack(side="left")
+        ttk.Button(actions, text="Refresh", command=self.refresh_ports).pack(side="left", padx=(8, 24))
+        self.buttons = [
+            ttk.Button(actions, text="Build", command=self.build),
+            ttk.Button(actions, text="Flash", command=self.flash, style="Accent.TButton"),
+            ttk.Button(actions, text="Monitor", command=self.monitor),
+        ]
+        self.stop_button = ttk.Button(actions, text="Stop", command=self.runner.stop, state="disabled")
+        for button in [*self.buttons, self.stop_button]:
+            button.pack(side="left", padx=(0, 8))
+        ttk.Label(actions, textvariable=self.status).pack(side="right")
+
+        log = ttk.Frame(main)
+        log.pack(fill="both", expand=True)
+        self.log = tk.Text(log, state="disabled", wrap="char", font="TkFixedFont", padx=12, pady=8)
+        # The theme recolors text widgets when it loads, which is after this; bind_all runs after that
+        self.bind_all("<<ThemeChanged>>", lambda _: self.log.configure(background="#1e1e1e", foreground="#d4d4d4"))
+        self.log.configure(relief="flat", highlightthickness=0)
+        scroll = ttk.Scrollbar(log, command=self.log.yview)
+        self.log.configure(yscrollcommand=scroll.set)
+        scroll.pack(side="right", fill="y")
+        self.log.pack(fill="both", expand=True)
+        # Stay at the newest line when the log gets smaller
+        self.following = True
+        self.log.bind("<Configure>", lambda _: self.following and self.log.see("end"))
+
+        self.protocol("WM_DELETE_WINDOW", self.close)
+        self.refresh_ports()
+        self.poll()
+
+    @property
+    def form(self):
+        return self.forms[self.board.get()]
+
+    def add_boards(self, title, kind):
+        ttk.Label(self.sidebar, text=title, font="SunValleyBodyStrongFont").pack(anchor="w", pady=(0, 8))
+        for name, app in find_apps(kind).items():
+            self.forms[name] = SettingsForm(self.form_area, app)
+            button = ttk.Radiobutton(self.sidebar, text=name, value=name, variable=self.board, width=18)
+            button.configure(style="Board.Toggle.TButton", command=self.show_form)
+            button.pack(fill="x", pady=(0, 4))
+        ttk.Frame(self.sidebar, height=16).pack()
+
+    def show_form(self):
+        for form in self.forms.values():
+            form.pack_forget()
+        if self.form.values:
+            self.form.pack(fill="x")
+        else:
+            self.form_area.configure(height=1)  # an emptied frame keeps its old size
+
+    def refresh_ports(self):
+        ports = find_ports()
+        self.port_box["values"] = ports
+        if self.port.get() not in ports:
+            self.port.set(ports[0] if ports else "")
 
     def has_port(self):
         if not self.port.get():
@@ -252,38 +302,45 @@ class Window(tk.Tk):
         return bool(self.port.get())
 
     def build(self):
-        if self.save():
-            self.run("run", "-d", str(self.app_dir))
+        if self.form.save():
+            self.run(f"Building {self.form.app.name}", "run", "-d", str(self.form.app))
 
     def flash(self):
-        if self.has_port() and self.save():
-            self.run("run", "-d", str(self.app_dir), "-t", "upload", "--upload-port", self.port.get())
+        if self.has_port() and self.form.save():
+            port = self.port.get()
+            self.run(f"Flashing {self.form.app.name}", "run", "-d", str(self.form.app), "-t", "upload", "--upload-port", port)
 
     def monitor(self):
         if not self.has_port():
             return
-        self.write(f"Monitoring {self.port.get()}\n")
         try:
             self.runner.monitor(self.port.get())
         except serial.SerialException as e:
             self.write(f"{e}\n")
             return
-        self.set_running(True)
+        self.write(f"Monitoring {self.port.get()}\n")
+        self.set_running(f"Monitoring {self.port.get()}")
 
-    def run(self, *args):
+    def run(self, status, *args):
         self.write(f"$ pio {' '.join(args)}\n")
         try:
             self.runner.start([find_pio(), *args])
         except OSError as e:
             self.write(f"Could not run PlatformIO: {e}\n")
             return
-        self.set_running(True)
+        self.set_running(status)
 
-    def set_running(self, running):
+    def set_running(self, status):
+        self.status.set(status)
         for button in self.buttons:
-            button["state"] = "disabled" if running else "normal"
-        self.app_box["state"] = "disabled" if running else "readonly"
-        self.stop_button["state"] = "normal" if running else "disabled"
+            button["state"] = "disabled"
+        self.stop_button["state"] = "normal"
+
+    def set_finished(self, result):
+        self.status.set(result)
+        for button in self.buttons:
+            button["state"] = "normal"
+        self.stop_button["state"] = "disabled"
 
     def poll(self):
         lines = []
@@ -292,7 +349,7 @@ class Window(tk.Tk):
             if isinstance(item, int):
                 result = "Stopped" if item < 0 else "Done" if item == 0 else f"Failed (exit code {item})"
                 lines.append(f"{result}\n\n")
-                self.set_running(False)
+                self.set_finished(result)
             else:
                 lines.append(item)
         if lines:
@@ -300,14 +357,14 @@ class Window(tk.Tk):
         self.after(POLL_MS, self.poll)
 
     def write(self, text):
-        at_end = self.log.yview()[1] == 1.0
+        self.following = self.log.yview()[1] == 1.0
         self.log["state"] = "normal"
         self.log.insert("end", text)
         extra = int(self.log.index("end-1c").split(".")[0]) - MAX_LOG_LINES
         if extra > 0:
             self.log.delete("1.0", f"{extra + 1}.0")
         self.log["state"] = "disabled"
-        if at_end:
+        if self.following:
             self.log.see("end")
 
     def close(self):

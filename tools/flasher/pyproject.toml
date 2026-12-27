@@ -5,6 +5,7 @@ description = "Configure, build and flash MEO 3 firmware"
 requires-python = ">=3.11"
 dependencies = [
     "pyserial>=3.5",
+    "sv-ttk>=2.6",
 ]
 
 [tool.uv]
