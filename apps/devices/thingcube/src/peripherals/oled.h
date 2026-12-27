@@ -5,8 +5,8 @@
 
 // SSD1306 0.96" 128x64 OLED.
 
-bool oled_begin(i2c_master_bus_handle_t bus);
+bool oled_init(i2c_master_bus_handle_t bus);
 
 // Replace the whole screen with up to 4 lines of text, 21 characters each. Pass NULL to leave
 // a line blank.
-void oled_text(const char *l1, const char *l2, const char *l3, const char *l4);
+void oled_show_text(const char *l1, const char *l2, const char *l3, const char *l4);

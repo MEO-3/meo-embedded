@@ -8,7 +8,7 @@ static const int64_t DEBOUNCE_MS = 30;
 static const int64_t DOUBLE_MS = 300; // max gap between the two presses of a double press
 static const int64_t LONG_MS = 800;   // min hold for a long press
 
-void button_begin(void) {
+void button_init(void) {
     const gpio_config_t config = {
         .pin_bit_mask = 1ULL << SW_PIN,
         .mode = GPIO_MODE_INPUT,

@@ -18,12 +18,12 @@ static const char *TAG = "CUBE";
 enum { TEMP, HUMID, PROP_COUNT };
 
 // Values are sent x100 (23.45 °C -> 2345).
-static int16_t scaled(float value) {
+static int16_t scale_value(float value) {
     return (int16_t)lroundf(value * 100);
 }
 
 // One shared bus for the MPU6050 and the OLED.
-static void peripherals_begin(void) {
+static void init_peripherals(void) {
     const i2c_master_bus_config_t config = {
         .i2c_port = -1, // any free port
         .sda_io_num = SDA_PIN,
@@ -35,10 +35,10 @@ static void peripherals_begin(void) {
     i2c_master_bus_handle_t bus;
     ESP_ERROR_CHECK(i2c_new_master_bus(&config, &bus));
 
-    if (!mpu_begin(bus)) {
+    if (!mpu_init(bus)) {
         ESP_LOGW(TAG, "MPU6050 not found - check wiring/address");
     }
-    if (!oled_begin(bus)) {
+    if (!oled_init(bus)) {
         ESP_LOGW(TAG, "SSD1306 not found - check wiring/address");
     }
 }
@@ -46,7 +46,7 @@ static void peripherals_begin(void) {
 static void update(void) {
     // Sensors stay idle until the edge has provisioned the device.
     if (!meo_is_provisioned()) {
-        oled_text("ThingCube", "Not provisioned", "BLE pairing...", NULL);
+        oled_show_text("ThingCube", "Not provisioned", "BLE pairing...", NULL);
         return;
     }
 
@@ -60,7 +60,7 @@ static void update(void) {
     ESP_LOGI(TAG, "a=%.2f,%.2f,%.2f g=%.2f,%.2f,%.2f %.1fC", m.ax, m.ay, m.az, m.gx, m.gy, m.gz, m.temp_c);
 
     if (isnan(t)) {
-        oled_text("ThingCube", "Sensor?", "no DHT11 reading", NULL);
+        oled_show_text("ThingCube", "Sensor?", "no DHT11 reading", NULL);
         return;
     }
 
@@ -68,15 +68,15 @@ static void update(void) {
     // quantises to 1C / 1%RH, so a steady sensor yields identical bits. A push
     // that fails while offline leaves the marker alone, so it retries next tick.
     static float pushed_t = NAN, pushed_h = NAN;
-    if (t != pushed_t && meo_notify(TEMP, scaled(t))) {
+    if (t != pushed_t && meo_notify(TEMP, scale_value(t))) {
         pushed_t = t;
     }
-    if (h != pushed_h && meo_notify(HUMID, scaled(h))) {
+    if (h != pushed_h && meo_notify(HUMID, scale_value(h))) {
         pushed_h = h;
     }
 
     if (!meo_is_mqtt_connected()) {
-        oled_text("ThingCube", "connecting...", NULL, NULL);
+        oled_show_text("ThingCube", "connecting...", NULL, NULL);
         return;
     }
 
@@ -84,7 +84,7 @@ static void update(void) {
     snprintf(temp, sizeof(temp), "Temp  %.1f C", t);
     snprintf(humid, sizeof(humid), "Humid %.1f %%", h);
     snprintf(accel, sizeof(accel), "Acc %.1f %.1f %.1f", m.ax, m.ay, m.az);
-    oled_text("ThingCube", temp, humid, accel);
+    oled_show_text("ThingCube", temp, humid, accel);
 }
 
 // The edge's reads answer the last value sent, so the properties need no read handlers.
@@ -94,8 +94,8 @@ static const meo_prop_t PROPS[PROP_COUNT] = {
 };
 
 void app_main(void) {
-    peripherals_begin();
-    oled_text("ThingCube", "starting...", NULL, NULL);
+    init_peripherals();
+    oled_show_text("ThingCube", "starting...", NULL, NULL);
 
     const meo_config_t config = {
         .model = "ThingCube",

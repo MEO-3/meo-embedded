@@ -13,7 +13,7 @@ static bool write_reg(uint8_t reg, uint8_t value) {
     return i2c_master_transmit(dev, data, sizeof(data), TIMEOUT_MS) == ESP_OK;
 }
 
-bool mpu_begin(i2c_master_bus_handle_t bus) {
+bool mpu_init(i2c_master_bus_handle_t bus) {
     if (i2c_master_probe(bus, MPU6050_ADDR, TIMEOUT_MS) != ESP_OK) {
         return false;
     }

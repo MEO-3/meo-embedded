@@ -11,5 +11,5 @@ typedef struct {
     float temp_c;     // die temperature, not ambient — use the DHT11 for that
 } mpu_reading_t;
 
-bool mpu_begin(i2c_master_bus_handle_t bus);
+bool mpu_init(i2c_master_bus_handle_t bus);
 bool mpu_read(mpu_reading_t *out);

@@ -13,7 +13,7 @@
 
 static esp_lcd_panel_handle_t panel = NULL;
 
-bool oled_begin(i2c_master_bus_handle_t bus) {
+bool oled_init(i2c_master_bus_handle_t bus) {
     if (i2c_master_probe(bus, OLED_ADDR, 100) != ESP_OK) {
         return false;
     }
@@ -49,7 +49,7 @@ bool oled_begin(i2c_master_bus_handle_t bus) {
     return true;
 }
 
-void oled_text(const char *l1, const char *l2, const char *l3, const char *l4) {
+void oled_show_text(const char *l1, const char *l2, const char *l3, const char *l4) {
     if (!panel) {
         return;
     }

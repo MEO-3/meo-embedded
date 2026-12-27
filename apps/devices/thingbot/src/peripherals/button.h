@@ -4,7 +4,7 @@
 
 // The board button on SW_PIN.
 
-void button_begin(void);
+void button_init(void);
 
 // Returns 1 (single), 2 (double) or 3 (long press) once a gesture completes, else 0. Must be
 // polled at least every 10 ms.

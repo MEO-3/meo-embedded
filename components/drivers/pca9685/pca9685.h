@@ -10,7 +10,7 @@
 #define PCA9685_DUTY_MAX 4095
 
 // All outputs start off. Returns false if the chip does not answer.
-bool pca9685_begin(i2c_master_bus_handle_t bus);
+bool pca9685_init(i2c_master_bus_handle_t bus);
 
 // Hold the output high for the first `duty` of the period's 4096 ticks. Returns false for an
 // out-of-range channel or duty, or if the chip does not answer.
