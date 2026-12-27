@@ -1,39 +1,30 @@
 # MEO Open Specification: Device library API
 
-`#include <meo.h>`, plain C, one device per firmware.
+`#include <meo.h>` from the `meo_device` component, plain C, one device per firmware.
 
 ## Lifecycle
 
-`meo_start(&config)` → `esp_err_t` starts storage, Wi-Fi, BLE provisioning and the device task, and returns without waiting for a connection. Call it once. It returns `ESP_ERR_INVALID_ARG` if a [declaration](#declaration-rules) is not allowed, or another error if a part fails to start.
+`meo_start(&config)` → `esp_err_t` starts storage, Wi-Fi, BLE provisioning and the device task, and returns without waiting for a connection. Call it once. It returns `ESP_ERR_INVALID_ARG` if something added breaks the [rules](#rules), or another error if a part fails to start.
 
 ```c
-enum { TEMP, BUTTON };
-
-static const meo_prop_t props[] = {
-    [TEMP] = {.type = MEO_PROP_TEMPERATURE, .on_read = read_temp},
-    [BUTTON] = {.type = MEO_PROP_BUTTON},
-};
-
-static const meo_act_t acts[] = {
-    {.type = MEO_ACT_IDENTIFY, .on_invoke = blink},
-};
+static uint8_t temp, button;
 
 void app_main(void) {
-    const meo_config_t config = {
-        .model = "Weather Station",
-        .props = props,
-        .prop_count = 2,
-        .acts = acts,
-        .act_count = 1,
-    };
+    temp = meo_add_prop(MEO_PROP_TEMPERATURE, NULL, 0);
+    button = meo_add_prop(MEO_PROP_BUTTON, NULL, 0);
+    meo_add_prop(MEO_PROP_BRIGHTNESS, set_led, 0); // LED 0
+    meo_add_prop(MEO_PROP_BRIGHTNESS, set_led, 1); // LED 1
+    meo_add_action(MEO_ACT_IDENTIFY, blink);
+
+    const meo_config_t config = {.model = "Weather Station"};
     ESP_ERROR_CHECK(meo_start(&config));
 }
 
-// meo_notify(TEMP, 2345);  // temperature changed
-// meo_notify(BUTTON, 2);   // button double press
+// meo_notify(temp, 2345);  // temperature changed
+// meo_notify(button, 2);   // button double press
 ```
 
-The config is copied, but the tables and strings it points to must stay valid while the device runs.
+The config is copied, but the strings it points to must stay valid while the device runs.
 
 The device joins the Wi-Fi network it was provisioned with. If it has none, has no `devId`, or cannot join within 15 s, it advertises over BLE; meanwhile it keeps retrying the network it has.
 
@@ -52,35 +43,35 @@ Every handler runs on the device task, one at a time. A slow handler delays the 
 
 ## Properties
 
-Each `meo_prop_t` in `props` declares a property.
+`meo_add_prop(type, on_write, channel)` → `uint8_t` adds a property and returns its id for `meo_notify`.
 
-| Field | Rule |
-|-------|------|
+| Argument | Rule |
+|----------|------|
 | `type` | `MEO_PROP_*`; `MEO_PROP_GENERIC` if none fits. Types may repeat |
-| `on_write` | `bool fn(uint8_t idx, int16_t value)`; returning `false` replies error 3 (`handle_failed`). Without it, writes reply error 4 (`op_not_supported`). Not allowed if the type has no write access |
-| `on_read` | `int16_t fn(uint8_t idx)`. Without it, reads return the last value written or sent (`0` after boot). Not allowed if the type has no read access |
+| `on_write` | `bool fn(uint8_t channel, int16_t value)`; returning `false` replies error 3 (`handle_failed`). `NULL` if the edge cannot write it; writes then reply error 4 (`op_not_supported`). Must be `NULL` if the type has no write access |
+| `channel` | Passed to `on_write`, so one function can drive several motors or LEDs. `0` if unused |
 
-The declared access is the type's access, without write when `on_write` is unset, e.g. `7` for a switch with `on_write`, `5` without, `4` for a button.
+The declared access is the type's access, without write when `on_write` is `NULL`, e.g. `7` for a switch with `on_write`, `5` without, `4` for a button.
 
-Handlers get the index of the property, so one handler can serve several.
+A read from the edge returns the last value written or sent, `0` after boot.
 
-`meo_notify(idx, value)` → `bool` pushes the value of the property at that index to the edge and, if it has read access, makes it the value reads return. Returns `false` while offline or for an undeclared index.
+`meo_notify(prop, value)` → `bool` pushes a value to the edge and, if the property has read access, makes it the value reads return. Returns `false` while offline or for an unknown id.
 
 ## Actions
 
-Each `meo_act_t` in `acts` declares an action.
+`meo_add_action(type, on_invoke)` adds an action.
 
-| Field | Rule |
-|-------|------|
+| Argument | Rule |
+|----------|------|
 | `type` | `MEO_ACT_*`. Types may repeat |
-| `on_invoke` | `bool fn(uint8_t idx, int16_t value)`, required; `value` is `0` when the edge sends none. Returning `false` replies error 3 (`handle_failed`) |
+| `on_invoke` | `bool fn(int16_t value)`, required; `value` is `0` when the edge sends none. Returning `false` replies error 3 (`handle_failed`) |
 
-## Declaration rules
+## Rules
 
-- At most 16 properties and actions in total, and the declaration report must fit 512 bytes.
-- Properties and actions are indexed separately, each by position in its table (`0`, `1`, …). Name the indexes with an `enum` and use it to place the entries.
+- Add everything before `meo_start`.
+- At most 16 properties and actions in total, and the report the edge reads must fit 512 bytes.
+- The edge knows properties and actions by the order they are added (`0`, `1`, …, counted separately), so changing what is added, or its order, requires re-provisioning.
 - Values are `int16`; scale decimals by 100 (23.45 → `2345`).
-- Changing any declaration requires re-provisioning.
 
 ## Status
 

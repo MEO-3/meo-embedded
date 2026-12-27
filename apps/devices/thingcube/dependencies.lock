@@ -13,6 +13,6 @@ dependencies:
 direct_dependencies:
 - esp-idf-lib/dht
 - idf
-manifest_hash: 9ecbbbc4b0574d1291ca02b54ed06cf3f4d1a9b9e2842e26e0ec8ceff113b7b5
+manifest_hash: 76dfba8bea466c2708ca703bf964beab0344109fceded0d81a2921cc565e2640
 target: esp32c3
 version: 2.0.0

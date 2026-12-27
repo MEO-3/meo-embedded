@@ -1,5 +1,4 @@
-#include "wifi/meo_wifi.h"
-#include "meo_event.h"
+#include "meo_wifi.h"
 #include <esp_event.h>
 #include <esp_log.h>
 #include <esp_netif.h>
@@ -14,6 +13,7 @@ static const char *TAG = "WIFI";
 
 static esp_timer_handle_t s_retry_timer;
 static atomic_bool s_connected;
+static meo_wifi_connection_fn s_on_connection;
 
 static void on_retry(void *arg) {
     esp_wifi_connect();
@@ -22,7 +22,7 @@ static void on_retry(void *arg) {
 static void on_event(void *arg, esp_event_base_t base, int32_t id, void *data) {
     if (base == IP_EVENT) {
         if (!atomic_exchange(&s_connected, true)) {
-            meo_event_post(MEO_EVENT_WIFI_UP);
+            s_on_connection(true);
         }
         return;
     }
@@ -30,12 +30,13 @@ static void on_event(void *arg, esp_event_base_t base, int32_t id, void *data) {
     const wifi_event_sta_disconnected_t *event = data;
     ESP_LOGW(TAG, "Disconnected, reason %u", event->reason);
     if (atomic_exchange(&s_connected, false)) {
-        meo_event_post(MEO_EVENT_WIFI_LOST);
+        s_on_connection(false);
     }
     esp_timer_start_once(s_retry_timer, RETRY_INTERVAL_US);
 }
 
-bool meo_wifi_init(void) {
+bool meo_wifi_init(meo_wifi_connection_fn on_connection) {
+    s_on_connection = on_connection;
     if (esp_netif_init() != ESP_OK) {
         return false;
     }
@@ -53,12 +54,8 @@ bool meo_wifi_init(void) {
     }
 
     wifi_init_config_t init = WIFI_INIT_CONFIG_DEFAULT();
-    return esp_wifi_init(&init) == ESP_OK &&
-           esp_wifi_set_storage(WIFI_STORAGE_RAM) == ESP_OK && // meo_storage keeps the credentials
-           esp_event_handler_register(WIFI_EVENT, WIFI_EVENT_STA_DISCONNECTED, on_event, NULL) == ESP_OK &&
-           esp_event_handler_register(IP_EVENT, IP_EVENT_STA_GOT_IP, on_event, NULL) == ESP_OK &&
-           esp_wifi_set_mode(WIFI_MODE_STA) == ESP_OK &&
-           esp_wifi_start() == ESP_OK;
+    return esp_wifi_init(&init) == ESP_OK && esp_wifi_set_storage(WIFI_STORAGE_RAM) == ESP_OK && // the caller keeps the credentials
+           esp_event_handler_register(WIFI_EVENT, WIFI_EVENT_STA_DISCONNECTED, on_event, NULL) == ESP_OK && esp_event_handler_register(IP_EVENT, IP_EVENT_STA_GOT_IP, on_event, NULL) == ESP_OK && esp_wifi_set_mode(WIFI_MODE_STA) == ESP_OK && esp_wifi_start() == ESP_OK;
 }
 
 bool meo_wifi_connect(const char *ssid, const char *password) {

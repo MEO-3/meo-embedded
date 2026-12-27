@@ -13,66 +13,51 @@
 
 static const char *TAG = "BOT";
 
-// Prop indexes
-enum { MOTOR_1, SERVO_1 = MOTOR_1 + MOTOR_COUNT, BUZZER = SERVO_1 + SERVO_COUNT, LED_1, BUTTON = LED_1 + LED_COUNT, TEMP, HUMID, PROP_COUNT };
+static uint8_t motor1, motor2, motor3, motor4;
+static uint8_t button, temp, humid;
 
-static bool write_motor(uint8_t idx, int16_t value) {
-    return pca_set_motor(idx - MOTOR_1, value);
-}
+static void init_peripherals(void);
+static void add_props(void);
+static bool write_buzzer(uint8_t channel, int16_t value);
+static bool identify(int16_t value);
+static void on_online(bool online);
+static void stop_motor(uint8_t channel, uint8_t prop);
+static void push_sensors(void);
+static int16_t scale_value(float value);
 
-static bool write_servo(uint8_t idx, int16_t value) {
-    return pca_set_servo(idx - SERVO_1, value);
-}
+void app_main(void) {
+    init_peripherals();
+    add_props();
 
-static bool write_led(uint8_t idx, int16_t value) {
-    return pca_set_led(idx - LED_1, value);
-}
-
-static bool write_buzzer(uint8_t idx, int16_t value) {
-    return pca_set_volume(value);
-}
-
-// Identify: one beep at the buzzer's volume.
-static bool identify(uint8_t idx, int16_t value) {
-    return pca_beep();
-}
-
-// Stop the motors when the link to the edge drops, so the robot doesn't drive on unattended.
-// Wi-Fi loss shows up within seconds; a silent broker loss only after the MQTT keepalive.
-static void on_online(bool online) {
-    if (online) {
+    const meo_config_t config = {
+        .model = "ThingBot",
+        .fw_version = "1.0.0",
+        .on_online = on_online,
+    };
+    if (meo_start(&config) != ESP_OK) {
+        ESP_LOGE(TAG, "meo_start() failed - halting");
         return;
     }
-    ESP_LOGW(TAG, "Offline - stopping motors");
-    for (uint8_t i = 0; i < MOTOR_COUNT; i++) {
-        if (!pca_set_motor(i, 0)) {
-            ESP_LOGE(TAG, "Motor %u did not stop", i + 1);
+
+    TickType_t last_push = xTaskGetTickCount();
+    while (true) {
+        vTaskDelay(pdMS_TO_TICKS(10));
+
+        // The button and sensors stay idle until the edge has provisioned the device.
+        if (!meo_is_provisioned()) {
+            continue;
         }
-        meo_notify(MOTOR_1 + i, 0); // offline, so this only resets the value a read returns
-    }
-}
 
-// Values are sent x100 (23.45 °C -> 2345).
-static int16_t scale_value(float value) {
-    return (int16_t)lroundf(value * 100);
-}
+        // A gesture made while offline is dropped rather than replayed late.
+        int16_t gesture = button_poll();
+        if (gesture != 0) {
+            meo_notify(button, gesture);
+        }
 
-static void push_sensors(void) {
-    // Hold the last good sample; the DHT11 drops reads routinely.
-    static float t = NAN, h = NAN;
-    dht11_read(DHT11_PIN, &t, &h);
-    if (isnan(t)) {
-        return;
-    }
-
-    // Exact compare is right here: the DHT11 quantises to 1C / 1%RH, so a steady sensor yields
-    // identical bits.
-    static float pushed_t = NAN, pushed_h = NAN;
-    if (t != pushed_t && meo_notify(TEMP, scale_value(t))) {
-        pushed_t = t;
-    }
-    if (h != pushed_h && meo_notify(HUMID, scale_value(h))) {
-        pushed_h = h;
+        if (xTaskGetTickCount() - last_push >= pdMS_TO_TICKS(2000)) {
+            last_push = xTaskGetTickCount();
+            push_sensors();
+        }
     }
 }
 
@@ -94,50 +79,79 @@ static void init_peripherals(void) {
     button_init();
 }
 
-// Temperature and humidity have no read handlers: reads answer the last value sent.
-static const meo_prop_t PROPS[PROP_COUNT] = {
-    [MOTOR_1... MOTOR_1 + MOTOR_COUNT - 1] = {.type = MEO_PROP_SPEED, .on_write = write_motor}, [SERVO_1... SERVO_1 + SERVO_COUNT - 1] = {.type = MEO_PROP_ANGLE, .on_write = write_servo}, [BUZZER] = {.type = MEO_PROP_VOLUME, .on_write = write_buzzer}, [LED_1... LED_1 + LED_COUNT - 1] = {.type = MEO_PROP_BRIGHTNESS, .on_write = write_led}, [BUTTON] = {.type = MEO_PROP_BUTTON}, [TEMP] = {.type = MEO_PROP_TEMPERATURE}, [HUMID] = {.type = MEO_PROP_HUMIDITY},
-};
+static void add_props(void) {
+    motor1 = meo_add_prop(MEO_PROP_SPEED, pca_set_motor, 0);
+    motor2 = meo_add_prop(MEO_PROP_SPEED, pca_set_motor, 1);
+    motor3 = meo_add_prop(MEO_PROP_SPEED, pca_set_motor, 2);
+    motor4 = meo_add_prop(MEO_PROP_SPEED, pca_set_motor, 3);
 
-static const meo_act_t ACTS[] = {
-    {.type = MEO_ACT_IDENTIFY, .on_invoke = identify},
-};
+    meo_add_prop(MEO_PROP_ANGLE, pca_set_servo, 0);
+    meo_add_prop(MEO_PROP_ANGLE, pca_set_servo, 1);
+    meo_add_prop(MEO_PROP_ANGLE, pca_set_servo, 2);
+    meo_add_prop(MEO_PROP_ANGLE, pca_set_servo, 3);
+    meo_add_prop(MEO_PROP_ANGLE, pca_set_servo, 4);
 
-void app_main(void) {
-    init_peripherals();
+    meo_add_prop(MEO_PROP_VOLUME, write_buzzer, 0);
 
-    const meo_config_t config = {
-        .model = "ThingBot",
-        .fw_version = "1.0.0",
-        .props = PROPS,
-        .prop_count = PROP_COUNT,
-        .acts = ACTS,
-        .act_count = sizeof(ACTS) / sizeof(ACTS[0]),
-        .on_online = on_online,
-    };
-    if (meo_start(&config) != ESP_OK) {
-        ESP_LOGE(TAG, "meo_start() failed - halting");
+    meo_add_prop(MEO_PROP_BRIGHTNESS, pca_set_led, 0);
+    meo_add_prop(MEO_PROP_BRIGHTNESS, pca_set_led, 1);
+
+    button = meo_add_prop(MEO_PROP_BUTTON, NULL, 0);
+    temp = meo_add_prop(MEO_PROP_TEMPERATURE, NULL, 0);
+    humid = meo_add_prop(MEO_PROP_HUMIDITY, NULL, 0);
+
+    meo_add_action(MEO_ACT_IDENTIFY, identify);
+}
+
+static bool write_buzzer(uint8_t channel, int16_t value) {
+    return pca_set_volume(value);
+}
+
+// Identify: one beep at the buzzer's volume.
+static bool identify(int16_t value) {
+    return pca_beep();
+}
+
+// Stop the motors when the link to the edge drops, so the robot doesn't drive on unattended.
+// Wi-Fi loss shows up within seconds; a silent broker loss only after the MQTT keepalive.
+static void on_online(bool online) {
+    if (online) {
+        return;
+    }
+    ESP_LOGW(TAG, "Offline - stopping motors");
+    stop_motor(0, motor1);
+    stop_motor(1, motor2);
+    stop_motor(2, motor3);
+    stop_motor(3, motor4);
+}
+
+static void stop_motor(uint8_t channel, uint8_t prop) {
+    if (!pca_set_motor(channel, 0)) {
+        ESP_LOGE(TAG, "Motor %u did not stop", channel + 1);
+    }
+    meo_notify(prop, 0); // offline, so this only resets the value a read returns
+}
+
+static void push_sensors(void) {
+    // Hold the last good sample; the DHT11 drops reads routinely.
+    static float t = NAN, h = NAN;
+    dht11_read(DHT11_PIN, &t, &h);
+    if (isnan(t)) {
         return;
     }
 
-    TickType_t last_push = xTaskGetTickCount();
-    while (true) {
-        vTaskDelay(pdMS_TO_TICKS(10));
-
-        // The button and sensors stay idle until the edge has provisioned the device.
-        if (!meo_is_provisioned()) {
-            continue;
-        }
-
-        // A gesture made while offline is dropped rather than replayed late.
-        int16_t gesture = button_poll();
-        if (gesture != 0) {
-            meo_notify(BUTTON, gesture);
-        }
-
-        if (xTaskGetTickCount() - last_push >= pdMS_TO_TICKS(2000)) {
-            last_push = xTaskGetTickCount();
-            push_sensors();
-        }
+    // Exact compare is right here: the DHT11 quantises to 1C / 1%RH, so a steady sensor yields
+    // identical bits.
+    static float pushed_t = NAN, pushed_h = NAN;
+    if (t != pushed_t && meo_notify(temp, scale_value(t))) {
+        pushed_t = t;
     }
+    if (h != pushed_h && meo_notify(humid, scale_value(h))) {
+        pushed_h = h;
+    }
+}
+
+// Values are sent x100 (23.45 °C -> 2345).
+static int16_t scale_value(float value) {
+    return (int16_t)lroundf(value * 100);
 }

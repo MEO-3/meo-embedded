@@ -14,12 +14,46 @@
 
 static const char *TAG = "CUBE";
 
-// Prop indexes
-enum { TEMP, HUMID, PROP_COUNT };
+static uint8_t temp, humid;
 
-// Values are sent x100 (23.45 °C -> 2345).
-static int16_t scale_value(float value) {
-    return (int16_t)lroundf(value * 100);
+static float temp_c = NAN, humidity = NAN;
+static mpu_reading_t motion;
+
+static void init_peripherals(void);
+static void read_sensors(void);
+static void push_sensors(void);
+static void show_status(void);
+static int16_t scale_value(float value);
+
+void app_main(void) {
+    init_peripherals();
+    oled_show_text("ThingCube", "starting...", NULL, NULL);
+
+    temp = meo_add_prop(MEO_PROP_TEMPERATURE, NULL, 0);
+    humid = meo_add_prop(MEO_PROP_HUMIDITY, NULL, 0);
+
+    const meo_config_t config = {
+        .model = "ThingCube",
+        .fw_version = "1.0.0",
+    };
+    if (meo_start(&config) != ESP_OK) {
+        ESP_LOGE(TAG, "meo_start() failed - halting");
+        return;
+    }
+
+    while (true) {
+        vTaskDelay(pdMS_TO_TICKS(2000));
+
+        // Sensors stay idle until the edge has provisioned the device.
+        if (!meo_is_provisioned()) {
+            oled_show_text("ThingCube", "Not provisioned", "BLE pairing...", NULL);
+            continue;
+        }
+
+        read_sensors();
+        push_sensors();
+        show_status();
+    }
 }
 
 // One shared bus for the MPU6050 and the OLED.
@@ -43,73 +77,51 @@ static void init_peripherals(void) {
     }
 }
 
-static void update(void) {
-    // Sensors stay idle until the edge has provisioned the device.
-    if (!meo_is_provisioned()) {
-        oled_show_text("ThingCube", "Not provisioned", "BLE pairing...", NULL);
-        return;
-    }
-
+static void read_sensors(void) {
     // Hold the last good sample; the DHT11 drops reads routinely.
-    static float t = NAN, h = NAN;
-    dht11_read(DHT11_PIN, &t, &h);
-    mpu_reading_t m = {0};
-    mpu_read(&m);
+    dht11_read(DHT11_PIN, &temp_c, &humidity);
+    motion = (mpu_reading_t){0};
+    mpu_read(&motion);
 
-    ESP_LOGI(TAG, "%.1fC %.1f%%", t, h);
-    ESP_LOGI(TAG, "a=%.2f,%.2f,%.2f g=%.2f,%.2f,%.2f %.1fC", m.ax, m.ay, m.az, m.gx, m.gy, m.gz, m.temp_c);
+    ESP_LOGI(TAG, "%.1fC %.1f%%", temp_c, humidity);
+    ESP_LOGI(TAG, "a=%.2f,%.2f,%.2f g=%.2f,%.2f,%.2f %.1fC", motion.ax, motion.ay, motion.az, motion.gx, motion.gy, motion.gz, motion.temp_c);
+}
 
-    if (isnan(t)) {
-        oled_show_text("ThingCube", "Sensor?", "no DHT11 reading", NULL);
+static void push_sensors(void) {
+    if (isnan(temp_c)) {
         return;
     }
 
     // Push readings only when they move. Exact compare is right here: the DHT11
     // quantises to 1C / 1%RH, so a steady sensor yields identical bits. A push
     // that fails while offline leaves the marker alone, so it retries next tick.
-    static float pushed_t = NAN, pushed_h = NAN;
-    if (t != pushed_t && meo_notify(TEMP, scale_value(t))) {
-        pushed_t = t;
+    static float pushed_temp = NAN, pushed_humid = NAN;
+    if (temp_c != pushed_temp && meo_notify(temp, scale_value(temp_c))) {
+        pushed_temp = temp_c;
     }
-    if (h != pushed_h && meo_notify(HUMID, scale_value(h))) {
-        pushed_h = h;
+    if (humidity != pushed_humid && meo_notify(humid, scale_value(humidity))) {
+        pushed_humid = humidity;
     }
+}
 
+static void show_status(void) {
+    if (isnan(temp_c)) {
+        oled_show_text("ThingCube", "Sensor?", "no DHT11 reading", NULL);
+        return;
+    }
     if (!meo_is_mqtt_connected()) {
         oled_show_text("ThingCube", "connecting...", NULL, NULL);
         return;
     }
 
-    char temp[24], humid[24], accel[24];
-    snprintf(temp, sizeof(temp), "Temp  %.1f C", t);
-    snprintf(humid, sizeof(humid), "Humid %.1f %%", h);
-    snprintf(accel, sizeof(accel), "Acc %.1f %.1f %.1f", m.ax, m.ay, m.az);
-    oled_show_text("ThingCube", temp, humid, accel);
+    char temp_text[24], humid_text[24], accel_text[24];
+    snprintf(temp_text, sizeof(temp_text), "Temp  %.1f C", temp_c);
+    snprintf(humid_text, sizeof(humid_text), "Humid %.1f %%", humidity);
+    snprintf(accel_text, sizeof(accel_text), "Acc %.1f %.1f %.1f", motion.ax, motion.ay, motion.az);
+    oled_show_text("ThingCube", temp_text, humid_text, accel_text);
 }
 
-// The edge's reads answer the last value sent, so the properties need no read handlers.
-static const meo_prop_t PROPS[PROP_COUNT] = {
-    [TEMP] = {.type = MEO_PROP_TEMPERATURE},
-    [HUMID] = {.type = MEO_PROP_HUMIDITY},
-};
-
-void app_main(void) {
-    init_peripherals();
-    oled_show_text("ThingCube", "starting...", NULL, NULL);
-
-    const meo_config_t config = {
-        .model = "ThingCube",
-        .fw_version = "1.0.0",
-        .props = PROPS,
-        .prop_count = PROP_COUNT,
-    };
-    if (meo_start(&config) != ESP_OK) {
-        ESP_LOGE(TAG, "meo_start() failed - halting");
-        return;
-    }
-
-    while (true) {
-        vTaskDelay(pdMS_TO_TICKS(2000));
-        update();
-    }
+// Values are sent x100 (23.45 °C -> 2345).
+static int16_t scale_value(float value) {
+    return (int16_t)lroundf(value * 100);
 }

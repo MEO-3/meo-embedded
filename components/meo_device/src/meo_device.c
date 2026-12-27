@@ -1,23 +1,21 @@
-#include "ble/meo_ble.h"
 #include "meo.h"
+#include "meo_ble.h"
+#include "meo_declaration.h"
 #include "meo_event.h"
-#include "mqtt/meo_mqtt.h"
-#include "msg/meo_msg.h"
-#include "provision/meo_provision.h"
-#include "storage/meo_storage.h"
-#include "wifi/meo_wifi.h"
-#include <cJSON.h>
+#include "meo_mqtt.h"
+#include "meo_msg.h"
+#include "meo_provision.h"
+#include "meo_storage.h"
+#include "meo_wifi.h"
 #include <esp_log.h>
 #include <esp_mac.h>
 #include <freertos/task.h>
 #include <stdatomic.h>
 #include <stdio.h>
-#include <string.h>
 
 static const char *TAG = "DEVICE";
 
 #define JOIN_TIMEOUT_MS 15000
-#define INFO_MAX 512 // the longest value a BLE attribute can hold
 
 static meo_config_t s_config;
 static bool s_started;
@@ -26,31 +24,12 @@ static atomic_bool s_provisioned;
 static bool s_joining; // waiting up to JOIN_TIMEOUT_MS for Wi-Fi
 static TickType_t s_join_start;
 
-// Writes the {"macAddr","model","fwVersion","props":[[type,access],...],"acts":[...]} report the
-// edge reads during provisioning. Returns false if it does not fit.
-static bool build_info(char *out, size_t size) {
-    uint8_t mac[6] = {0};
-    esp_read_mac(mac, ESP_MAC_WIFI_STA);
-    char mac_text[13];
-    snprintf(mac_text, sizeof(mac_text), "%02x%02x%02x%02x%02x%02x", mac[0], mac[1], mac[2], mac[3], mac[4], mac[5]);
+static void on_wifi(bool connected) {
+    meo_event_post(connected ? MEO_EVENT_WIFI_UP : MEO_EVENT_WIFI_LOST);
+}
 
-    cJSON *doc = cJSON_CreateObject();
-    cJSON_AddStringToObject(doc, "macAddr", mac_text);
-    cJSON_AddStringToObject(doc, "model", s_config.model);
-    cJSON_AddStringToObject(doc, "fwVersion", s_config.fw_version);
-    cJSON *props = cJSON_AddArrayToObject(doc, "props");
-    for (uint8_t i = 0; i < s_config.prop_count; i++) {
-        const int prop[] = {s_config.props[i].type, meo_msg_prop_access(&s_config.props[i])};
-        cJSON_AddItemToArray(props, cJSON_CreateIntArray(prop, 2));
-    }
-    cJSON *acts = cJSON_AddArrayToObject(doc, "acts");
-    for (uint8_t i = 0; i < s_config.act_count; i++) {
-        cJSON_AddItemToArray(acts, cJSON_CreateNumber(s_config.acts[i].type));
-    }
-
-    bool ok = doc && cJSON_PrintPreallocated(doc, out, size, false) && strlen(out) <= INFO_MAX;
-    cJSON_Delete(doc);
-    return ok;
+static void on_mqtt(bool connected) {
+    meo_event_post(connected ? MEO_EVENT_MQTT_UP : MEO_EVENT_MQTT_DOWN);
 }
 
 // Open provisioning so the edge can send another network. Wi-Fi keeps retrying meanwhile, so the
@@ -97,7 +76,13 @@ static void start_msg(void) {
     }
 
     meo_msg_set_dev_id(net.dev_id);
-    if (meo_mqtt_start(host, port, net.dev_id)) {
+    const esp_mqtt_client_config_t mqtt = {
+        .broker.address.hostname = host,
+        .broker.address.port = port,
+        .broker.address.transport = MQTT_TRANSPORT_OVER_TCP,
+        .credentials.client_id = net.dev_id,
+    };
+    if (meo_mqtt_start(&mqtt, on_mqtt, meo_event_post_request)) {
         ESP_LOGI(TAG, "Messaging starting as %s (broker %s:%u)", net.dev_id, host, port);
     } else {
         ESP_LOGE(TAG, "Messaging init failed");
@@ -208,7 +193,7 @@ esp_err_t meo_start(const meo_config_t *config) {
     if (!s_config.broker_port) {
         s_config.broker_port = 1883;
     }
-    if (!meo_msg_init(s_config.props, s_config.prop_count, s_config.acts, s_config.act_count)) {
+    if (!meo_declaration_close()) {
         return ESP_ERR_INVALID_ARG;
     }
 
@@ -216,15 +201,15 @@ esp_err_t meo_start(const meo_config_t *config) {
         ESP_LOGE(TAG, "Storage init failed");
         return ESP_FAIL;
     }
-    if (!meo_wifi_init()) {
+    if (!meo_wifi_init(on_wifi)) {
         ESP_LOGE(TAG, "Wi-Fi init failed");
         return ESP_FAIL;
     }
 
-    static char info[INFO_MAX + 8]; // cJSON wants a few bytes to spare
-    if (!build_info(info, sizeof(info))) {
+    static char info[MEO_DECLARATION_REPORT_MAX + 8]; // cJSON wants a few bytes to spare
+    if (!meo_declaration_report(s_config.model, s_config.fw_version, info, sizeof(info))) {
         // Served empty, so the edge cannot provision the device
-        ESP_LOGE(TAG, "Device info report over %d B; shorten the model name", INFO_MAX);
+        ESP_LOGE(TAG, "Device info report over %d B; shorten the model name", MEO_DECLARATION_REPORT_MAX);
         info[0] = '\0';
     }
 
@@ -241,8 +226,8 @@ esp_err_t meo_start(const meo_config_t *config) {
     return xTaskCreate(run, "meo", 6144, NULL, 5, NULL) == pdPASS ? ESP_OK : ESP_ERR_NO_MEM;
 }
 
-bool meo_notify(uint8_t idx, int16_t value) {
-    return meo_msg_notify(idx, value);
+bool meo_notify(uint8_t prop, int16_t value) {
+    return meo_msg_notify(prop, value);
 }
 
 bool meo_is_provisioned(void) {

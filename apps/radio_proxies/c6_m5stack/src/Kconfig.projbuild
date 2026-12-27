@@ -11,10 +11,11 @@ menu "Radio proxy"
         default ""
 
     config PROXY_ID
-        string "Proxy ID"
-        default ""
+        int "Proxy ID"
+        range 0 65535
+        default 0
         help
-            Lowercase UUID with hyphens that the hub knows this proxy by.
+            The ID virtual-hostd assigned to this proxy. Leave at 0 to run without the hub.
 
     config PROXY_BROKER_URI
         string "Broker URI"

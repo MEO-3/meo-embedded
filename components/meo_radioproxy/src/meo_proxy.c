@@ -1,4 +1,4 @@
-#include "proxy.h"
+#include "meo_proxy.h"
 
 #include <cJSON.h>
 #include <esp_err.h>
@@ -11,7 +11,8 @@
 #include <stdio.h>
 #include <string.h>
 
-#include "mqtt.h"
+#include "meo_hub.h"
+#include "meo_json.h"
 
 static const char *TAG = "PROXY";
 
@@ -31,11 +32,11 @@ typedef enum {
 
 typedef struct {
     item_type_t type;
-    uint32_t seq;           // ITEM_REQUEST, ITEM_RESULT
-    uint8_t op;             // ITEM_REQUEST
-    uint8_t duration;       // OP_PERMIT_JOIN
-    zigbee_result_t result; // ITEM_RESULT
-    zigbee_frame_t frame;   // OP_SEND, ITEM_FRAME; the others use only its addr
+    uint32_t seq;               // ITEM_REQUEST, ITEM_RESULT
+    uint8_t op;                 // ITEM_REQUEST
+    uint8_t duration;           // OP_PERMIT_JOIN
+    meo_zigbee_result_t result; // ITEM_RESULT
+    meo_zigbee_frame_t frame;   // OP_SEND, ITEM_FRAME; the others use only its addr
 } item_t;
 
 static QueueHandle_t s_queue;
@@ -48,34 +49,24 @@ static bool post(const item_t *item) {
     return true;
 }
 
-void proxy_post_result(uint32_t seq, zigbee_result_t result) {
+void meo_proxy_post_result(uint32_t seq, meo_zigbee_result_t result) {
     const item_t item = {.type = ITEM_RESULT, .seq = seq, .result = result};
     post(&item);
 }
 
-void proxy_post_joined(uint64_t addr) {
+void meo_proxy_post_joined(uint64_t addr) {
     const item_t item = {.type = ITEM_JOINED, .frame.addr = addr};
     post(&item);
 }
 
-void proxy_post_left(uint64_t addr) {
+void meo_proxy_post_left(uint64_t addr) {
     const item_t item = {.type = ITEM_LEFT, .frame.addr = addr};
     post(&item);
 }
 
-void proxy_post_frame(const zigbee_frame_t *frame) {
+void meo_proxy_post_frame(const meo_zigbee_frame_t *frame) {
     const item_t item = {.type = ITEM_FRAME, .frame = *frame};
     post(&item);
-}
-
-// Reads an integer field. Returns false if it is missing, not a whole number or out of range.
-static bool get_int(const cJSON *doc, const char *key, uint32_t max, uint32_t *out) {
-    const cJSON *item = cJSON_GetObjectItemCaseSensitive(doc, key);
-    if (!cJSON_IsNumber(item) || item->valuedouble < 0 || item->valuedouble > max) {
-        return false;
-    }
-    *out = (uint32_t)item->valuedouble;
-    return *out == item->valuedouble;
 }
 
 // Reads a lowercase hex field into at most max bytes. Returns the number of bytes, 0 if invalid.
@@ -110,15 +101,15 @@ static bool get_addr(const cJSON *doc, uint64_t *out) {
 
 // Reads the fields of the request's op. Returns false if one is missing or invalid.
 static bool parse_request(const cJSON *doc, item_t *item) {
-    uint32_t op, value;
-    if (!get_int(doc, "op", UINT8_MAX, &op)) {
+    int64_t op, value;
+    if (!meo_json_get_int(doc, "op", 0, UINT8_MAX, &op)) {
         return false;
     }
     item->op = op;
 
     switch (op) {
     case OP_PERMIT_JOIN:
-        if (!get_int(doc, "duration", MAX_JOIN_S, &value)) {
+        if (!meo_json_get_int(doc, "duration", 0, MAX_JOIN_S, &value)) {
             return false;
         }
         item->duration = value;
@@ -128,11 +119,11 @@ static bool parse_request(const cJSON *doc, item_t *item) {
         return get_addr(doc, &item->frame.addr);
 
     case OP_SEND:
-        if (!get_addr(doc, &item->frame.addr) || !get_int(doc, "endpoint", UINT8_MAX, &value)) {
+        if (!get_addr(doc, &item->frame.addr) || !meo_json_get_int(doc, "endpoint", 0, UINT8_MAX, &value)) {
             return false;
         }
         item->frame.endpoint = value;
-        if (!get_int(doc, "cluster", UINT16_MAX, &value)) {
+        if (!meo_json_get_int(doc, "cluster", 0, UINT16_MAX, &value)) {
             return false;
         }
         item->frame.cluster = value;
@@ -144,44 +135,49 @@ static bool parse_request(const cJSON *doc, item_t *item) {
     }
 }
 
-static void publish_result(uint32_t seq, zigbee_result_t result) {
+static void publish_result(uint32_t seq, meo_zigbee_result_t result) {
     char payload[64];
-    if (result == ZIGBEE_OK) {
+    if (result == MEO_ZIGBEE_OK) {
         snprintf(payload, sizeof(payload), "{\"seq\":%" PRIu32 ",\"ok\":true}", seq);
     } else {
         snprintf(payload, sizeof(payload), "{\"seq\":%" PRIu32 ",\"ok\":false,\"error\":%d}", seq, result);
     }
-    mqtt_publish("zigbee/res", payload);
+    meo_hub_publish("zigbee/res", payload);
 }
 
-void proxy_handle_request(const char *payload, size_t length) {
+void meo_proxy_handle_request(const char *payload, size_t length) {
     cJSON *doc = cJSON_ParseWithLength(payload, length);
     item_t item = {.type = ITEM_REQUEST};
-    if (!get_int(doc, "seq", UINT32_MAX, &item.seq)) {
+    int64_t seq;
+    if (!meo_json_get_int(doc, "seq", 0, UINT32_MAX, &seq)) {
         ESP_LOGW(TAG, "Dropped a request without a valid seq");
-    } else if (!parse_request(doc, &item)) {
-        publish_result(item.seq, ZIGBEE_INVALID_REQUEST);
+        cJSON_Delete(doc);
+        return;
+    }
+    item.seq = seq;
+    if (!parse_request(doc, &item)) {
+        publish_result(item.seq, MEO_ZIGBEE_INVALID_REQUEST);
     } else if (!post(&item)) {
-        publish_result(item.seq, ZIGBEE_FAILED);
+        publish_result(item.seq, MEO_ZIGBEE_FAILED);
     }
     cJSON_Delete(doc);
 }
 
 static void run_request(const item_t *item) {
-    zigbee_result_t result;
+    meo_zigbee_result_t result;
     switch (item->op) {
     case OP_PERMIT_JOIN:
-        publish_result(item->seq, zigbee_permit_join(item->duration));
+        publish_result(item->seq, meo_zigbee_permit_join(item->duration));
         return;
     case OP_REMOVE:
-        result = zigbee_remove(item->seq, item->frame.addr);
+        result = meo_zigbee_remove(item->seq, item->frame.addr);
         break;
     default:
-        result = zigbee_send(item->seq, &item->frame);
+        result = meo_zigbee_send(item->seq, &item->frame);
         break;
     }
     // Once started, the radio reports the result later
-    if (result != ZIGBEE_OK) {
+    if (result != MEO_ZIGBEE_OK) {
         publish_result(item->seq, result);
     }
 }
@@ -189,18 +185,18 @@ static void run_request(const item_t *item) {
 static void publish_device_event(const char *event, uint64_t addr) {
     char payload[64];
     snprintf(payload, sizeof(payload), "{\"event\":\"%s\",\"addr\":\"%016" PRIx64 "\"}", event, addr);
-    mqtt_publish("zigbee/event", payload);
+    meo_hub_publish("zigbee/event", payload);
 }
 
-static void publish_frame(const zigbee_frame_t *frame) {
-    static char data[2 * ZIGBEE_DATA_MAX + 1];
+static void publish_frame(const meo_zigbee_frame_t *frame) {
+    static char data[2 * MEO_ZIGBEE_DATA_MAX + 1];
     static char payload[sizeof(data) + 100];
     data[0] = '\0';
     for (size_t i = 0; i < frame->length; i++) {
         snprintf(data + 2 * i, 3, "%02x", frame->data[i]);
     }
     snprintf(payload, sizeof(payload), "{\"event\":\"message\",\"addr\":\"%016" PRIx64 "\",\"endpoint\":%u,\"cluster\":%u,\"data\":\"%s\"}", frame->addr, frame->endpoint, frame->cluster, data);
-    mqtt_publish("zigbee/event", payload);
+    meo_hub_publish("zigbee/event", payload);
 }
 
 static void run(void *arg) {
@@ -227,7 +223,7 @@ static void run(void *arg) {
     }
 }
 
-void proxy_start(void) {
+void meo_proxy_start(void) {
     s_queue = xQueueCreate(QUEUE_LENGTH, sizeof(item_t));
     ESP_ERROR_CHECK(s_queue ? ESP_OK : ESP_ERR_NO_MEM);
     // Sending over TLS runs on this stack

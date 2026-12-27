@@ -14,33 +14,23 @@ extern "C" {
 // Properties and actions together
 #define MEO_MAX_DECLS 16
 
-// idx is the entry's index in its table. Returning false reports a failure to the edge.
-typedef bool (*meo_write_fn)(uint8_t idx, int16_t value);
-typedef int16_t (*meo_read_fn)(uint8_t idx);
-typedef bool (*meo_invoke_fn)(uint8_t idx, int16_t value); // value is 0 when the edge sends none
+// Runs a write from the edge. channel is the number given to meo_add_prop. Returning false reports
+// a failure to the edge.
+typedef bool (*meo_write_fn)(uint8_t channel, int16_t value);
+typedef bool (*meo_action_fn)(int16_t value); // value is 0 when the edge sends none
 
-// Either handler may be NULL: a read without one answers the last value written or sent (0 after
-// boot), a write without one is refused.
-typedef struct {
-    meo_prop_type_t type;
-    meo_write_fn on_write;
-    meo_read_fn on_read;
-} meo_prop_t;
+// Add everything before meo_start, always in the same order. Changing what is added requires
+// re-provisioning. A mistake here is logged, and makes meo_start fail.
 
-typedef struct {
-    meo_act_type_t type;
-    meo_invoke_fn on_invoke;
-} meo_act_t;
+// Returns the id to pass to meo_notify. on_write is NULL if the edge cannot write the property.
+uint8_t meo_add_prop(meo_prop_type_t type, meo_write_fn on_write, uint8_t channel);
 
-// The tables and strings must stay valid while the device runs. Changing the tables after
-// provisioning requires re-provisioning.
+void meo_add_action(meo_act_type_t type, meo_action_fn on_invoke);
+
+// The strings must stay valid while the device runs.
 typedef struct {
     const char *model;      // default "MEO Device"
     const char *fw_version; // default "0.0.0"
-    const meo_prop_t *props;
-    uint8_t prop_count;
-    const meo_act_t *acts;
-    uint8_t act_count;
 
     // Called with true once the edge can reach the device and with false when the link drops. No
     // write or action handler runs between a false and the next true.
@@ -54,14 +44,14 @@ typedef struct {
 } meo_config_t;
 
 // Start storage, Wi-Fi, BLE provisioning and the device task. Returns without waiting for a
-// connection. ESP_ERR_INVALID_ARG if a table entry is not allowed.
+// connection. ESP_ERR_INVALID_ARG if an added property or action is not allowed.
 esp_err_t meo_start(const meo_config_t *config);
 
 // The rest are safe to call from any task.
 
-// Publish the value of the property at this index. Send decimals scaled x100 (23.45 -> 2345).
-// Returns false while offline or for an undeclared index.
-bool meo_notify(uint8_t idx, int16_t value);
+// Publish the value of a property, which is also what the edge reads from then on. Send decimals scaled x100 (23.45 -> 2345).
+// Returns false while offline or for an unknown id.
+bool meo_notify(uint8_t prop, int16_t value);
 
 bool meo_is_provisioned(void); // has joined Wi-Fi since boot
 bool meo_is_wifi_connected(void);

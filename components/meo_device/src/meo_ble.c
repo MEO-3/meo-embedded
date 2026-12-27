@@ -1,4 +1,4 @@
-#include "ble/meo_ble.h"
+#include "meo_ble.h"
 #include <esp_log.h>
 #include <host/ble_hs.h>
 #include <host/util/util.h>

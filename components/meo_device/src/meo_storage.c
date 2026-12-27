@@ -1,4 +1,4 @@
-#include "storage/meo_storage.h"
+#include "meo_storage.h"
 #include <nvs.h>
 #include <nvs_flash.h>
 

@@ -1,4 +1,4 @@
-#include "zigbee.h"
+#include "meo_zigbee.h"
 
 #include <esp_log.h>
 #include <esp_timer.h>
@@ -8,7 +8,7 @@
 #include <freertos/task.h>
 #include <string.h>
 
-#include "proxy.h"
+#include "meo_proxy.h"
 
 static const char *TAG = "ZIGBEE";
 
@@ -87,7 +87,7 @@ static bool on_signal(const ezb_app_signal_t *signal) {
     case EZB_ZDO_SIGNAL_DEVICE_ANNCE: {
         const ezb_zdo_signal_device_annce_params_t *device = params;
         ESP_LOGI(TAG, "Device 0x%04x joined", device->short_addr);
-        proxy_post_joined(device->device_addr.u64);
+        meo_proxy_post_joined(device->device_addr.u64);
         break;
     }
 
@@ -95,7 +95,7 @@ static bool on_signal(const ezb_app_signal_t *signal) {
         const ezb_zdo_signal_leave_indication_params_t *device = params;
         if (device->leave_type != EZB_ZDO_LEAVE_TYPE_REJOIN) {
             ESP_LOGI(TAG, "Device 0x%04x left", device->short_addr);
-            proxy_post_left(device->device_addr.u64);
+            meo_proxy_post_left(device->device_addr.u64);
         }
         break;
     }
@@ -123,19 +123,19 @@ static bool on_frame(const ezb_apsde_data_ind_t *ind) {
         ESP_LOGW(TAG, "Dropped a frame from unknown device 0x%04x", ind->src_address.u.short_addr);
         return false;
     }
-    if (ind->asdu_length > ZIGBEE_DATA_MAX) {
+    if (ind->asdu_length > MEO_ZIGBEE_DATA_MAX) {
         ESP_LOGW(TAG, "Dropped a %u byte frame", ind->asdu_length);
         return false;
     }
 
-    zigbee_frame_t frame = {
+    meo_zigbee_frame_t frame = {
         .addr = addr.u64,
         .endpoint = ind->src_endpoint,
         .cluster = ind->cluster_id,
         .length = ind->asdu_length,
     };
     memcpy(frame.data, ind->asdu, ind->asdu_length);
-    proxy_post_frame(&frame);
+    meo_proxy_post_frame(&frame);
     return !zdo; // the stack may be waiting for a ZDO response too
 }
 
@@ -154,7 +154,7 @@ static pending_t *find_pending(ezb_shortaddr_t addr, uint8_t endpoint, uint16_t 
     return NULL;
 }
 
-// Only frames sent with zigbee_send are confirmed here
+// Only frames sent with meo_zigbee_send are confirmed here
 static void on_confirm(const ezb_apsde_data_confirm_t *confirm) {
     ezb_shortaddr_t addr = confirm->dst_address.u.short_addr;
     if (confirm->dst_address.addr_mode == EZB_ADDR_MODE_EXT && ezb_address_short_by_extended(&confirm->dst_address.u.extended_addr, &addr) != EZB_ERR_NONE) {
@@ -163,15 +163,15 @@ static void on_confirm(const ezb_apsde_data_confirm_t *confirm) {
     pending_t *pending = find_pending(addr, confirm->dst_endpoint, confirm->cluster_id);
     if (pending) {
         pending->used = false;
-        proxy_post_result(pending->seq, confirm->status == 0 ? ZIGBEE_OK : ZIGBEE_NOT_CONFIRMED);
+        meo_proxy_post_result(pending->seq, confirm->status == 0 ? MEO_ZIGBEE_OK : MEO_ZIGBEE_NOT_CONFIRMED);
     }
 }
 
-static zigbee_result_t send_locked(uint32_t seq, const zigbee_frame_t *frame) {
+static meo_zigbee_result_t send_locked(uint32_t seq, const meo_zigbee_frame_t *frame) {
     const ezb_extaddr_t ext_addr = {.u64 = frame->addr};
     ezb_shortaddr_t addr;
     if (ezb_address_short_by_extended(&ext_addr, &addr) != EZB_ERR_NONE) {
-        return ZIGBEE_UNKNOWN_DEVICE;
+        return MEO_ZIGBEE_UNKNOWN_DEVICE;
     }
 
     TickType_t now = xTaskGetTickCount();
@@ -186,7 +186,7 @@ static zigbee_result_t send_locked(uint32_t seq, const zigbee_frame_t *frame) {
     }
     // A confirmation names only the device, endpoint and cluster, so allow one frame at a time to each
     if (!slot || find_pending(addr, frame->endpoint, frame->cluster)) {
-        return ZIGBEE_FAILED;
+        return MEO_ZIGBEE_FAILED;
     }
 
     bool zdo = frame->endpoint == 0;
@@ -203,63 +203,65 @@ static zigbee_result_t send_locked(uint32_t seq, const zigbee_frame_t *frame) {
     *slot = (pending_t){.used = true, .sent = now, .seq = seq, .addr = addr, .endpoint = frame->endpoint, .cluster = frame->cluster};
     if (ezb_apsde_data_request(&request) != EZB_ERR_NONE) {
         slot->used = false;
-        return ZIGBEE_FAILED;
+        return MEO_ZIGBEE_FAILED;
     }
-    return ZIGBEE_OK;
+    return MEO_ZIGBEE_OK;
 }
 
-zigbee_result_t zigbee_send(uint32_t seq, const zigbee_frame_t *frame) {
+meo_zigbee_result_t meo_zigbee_send(uint32_t seq, const meo_zigbee_frame_t *frame) {
     if (!lock()) {
-        return ZIGBEE_FAILED;
+        return MEO_ZIGBEE_FAILED;
     }
-    zigbee_result_t result = send_locked(seq, frame);
+    meo_zigbee_result_t result = send_locked(seq, frame);
     esp_zigbee_lock_release();
     return result;
 }
 
 static void on_leave_result(const ezb_zdo_nwk_mgmt_leave_req_result_t *result, void *ctx) {
     bool ok = result->error == EZB_ERR_NONE && result->rsp && result->rsp->status == 0;
-    proxy_post_result((uint32_t)ctx, ok ? ZIGBEE_OK : ZIGBEE_NOT_CONFIRMED);
+    meo_proxy_post_result((uint32_t)ctx, ok ? MEO_ZIGBEE_OK : MEO_ZIGBEE_NOT_CONFIRMED);
 }
 
-zigbee_result_t zigbee_remove(uint32_t seq, uint64_t addr) {
-    zigbee_result_t result = ZIGBEE_OK;
+meo_zigbee_result_t meo_zigbee_remove(uint32_t seq, uint64_t addr) {
+    meo_zigbee_result_t result = MEO_ZIGBEE_OK;
     ezb_zdo_nwk_mgmt_leave_req_t request = {
         .field.device_addr.u64 = addr,
         .cb = on_leave_result,
         .user_ctx = (void *)seq,
     };
     if (!lock()) {
-        return ZIGBEE_FAILED;
+        return MEO_ZIGBEE_FAILED;
     }
     if (ezb_address_short_by_extended(&request.field.device_addr, &request.dst_nwk_addr) != EZB_ERR_NONE) {
-        result = ZIGBEE_UNKNOWN_DEVICE;
+        result = MEO_ZIGBEE_UNKNOWN_DEVICE;
     } else if (ezb_zdo_nwk_mgmt_leave_req(&request) != EZB_ERR_NONE) {
-        result = ZIGBEE_FAILED;
+        result = MEO_ZIGBEE_FAILED;
     }
     esp_zigbee_lock_release();
     return result;
 }
 
-zigbee_result_t zigbee_permit_join(uint8_t duration) {
+meo_zigbee_result_t meo_zigbee_permit_join(uint8_t duration) {
     if (!lock()) {
-        return ZIGBEE_FAILED;
+        return MEO_ZIGBEE_FAILED;
     }
     ezb_err_t err = duration ? ezb_bdb_open_network(duration) : ezb_bdb_close_network();
     esp_zigbee_lock_release();
-    return err == EZB_ERR_NONE ? ZIGBEE_OK : ZIGBEE_FAILED;
+    return err == EZB_ERR_NONE ? MEO_ZIGBEE_OK : MEO_ZIGBEE_FAILED;
 }
 
 static void run(void *arg) {
     const esp_zigbee_config_t config = {
-        .device_config = {
-            .device_type = EZB_NWK_DEVICE_TYPE_COORDINATOR,
-            .zczr_config.max_children = MAX_CHILDREN,
-        },
-        .platform_config = {
-            .storage_partition_name = "nvs",
-            .radio_config.radio_mode = ESP_ZIGBEE_RADIO_MODE_NATIVE,
-        },
+        .device_config =
+            {
+                .device_type = EZB_NWK_DEVICE_TYPE_COORDINATOR,
+                .zczr_config.max_children = MAX_CHILDREN,
+            },
+        .platform_config =
+            {
+                .storage_partition_name = "nvs",
+                .radio_config.radio_mode = ESP_ZIGBEE_RADIO_MODE_NATIVE,
+            },
     };
     ESP_ERROR_CHECK(esp_zigbee_init(&config));
 
@@ -279,8 +281,8 @@ static void run(void *arg) {
     vTaskDelete(NULL);
 }
 
-void zigbee_start(void) {
-    const esp_timer_create_args_t timer = {.callback = on_retry, .name = "zigbee_retry"};
+void meo_zigbee_start(void) {
+    const esp_timer_create_args_t timer = {.callback = on_retry, .name = "meo_zigbee_retry"};
     ESP_ERROR_CHECK(esp_timer_create(&timer, &s_retry_timer));
     xTaskCreate(run, "zigbee", 8192, NULL, 5, NULL);
 }

@@ -1,15 +1,10 @@
 #pragma once
 
-#include "meo.h"
+#include <stdbool.h>
 #include <stddef.h>
+#include <stdint.h>
 
-// The property and action tables, and the messages exchanged with the edge about them.
-
-// Returns false if an entry is not allowed. The tables must stay valid.
-bool meo_msg_init(const meo_prop_t *props, uint8_t prop_count, const meo_act_t *acts, uint8_t act_count);
-
-// The access the device declares for this property: its type's, without write if it has no handler
-uint8_t meo_msg_prop_access(const meo_prop_t *prop);
+// The messages exchanged with the edge about the declared properties and actions.
 
 // Call before the broker connection starts
 void meo_msg_set_dev_id(const char *dev_id);

@@ -1,7 +1,7 @@
-#include "provision/meo_provision.h"
-#include "ble/meo_ble.h"
+#include "meo_provision.h"
+#include "meo_ble.h"
 #include "meo_event.h"
-#include "storage/meo_storage.h"
+#include "meo_storage.h"
 #include <cJSON.h>
 #include <esp_log.h>
 #include <esp_mac.h>
