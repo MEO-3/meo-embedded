@@ -23,6 +23,7 @@ This is the ESP32 firmware that runs on MEO 3 devices and radio proxies. It's on
 - `components/drivers/` — hardware drivers that more than one app uses
 - `apps/devices/<name>/` — one PlatformIO project per product; drivers only it uses are in `src/peripherals/`
 - `apps/radio_proxies/<name>/` — one PlatformIO project per proxy board
+- `tools/flasher/` — desktop tool to configure, build and flash the apps; a uv project
 - `docs/specs/specs__lib_api.md` — `meo_device` component API
 
 ## Build, flash, monitor

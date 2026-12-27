@@ -28,7 +28,15 @@ pio run -d apps/devices/thingcube -t upload    # flash
 pio device monitor -d apps/devices/thingcube   # logs, over the native USB port
 ```
 
-The radio proxy's Wi-Fi, proxy ID and broker are set under "Radio proxy" in `pio run -d apps/radio_proxies/c6_m5stack -t menuconfig`.
+Or use the flasher, a window that sets the radio proxy's settings, builds, flashes and shows logs. It needs [uv](https://docs.astral.sh/uv/) and PlatformIO, and runs on Linux:
+
+```bash
+uv run --project tools/flasher tools/flasher/flasher.py
+```
+
+It saves the settings, passwords included, in the app's `sdkconfig.<env>`, which git ignores. They end up readable in the firmware too, so don't share a build that has them.
+
+Without the flasher, the radio proxy's Wi-Fi, proxy ID and broker are set under "Radio proxy" in `pio run -d apps/radio_proxies/c6_m5stack -t menuconfig`.
 
 ## Components
 
