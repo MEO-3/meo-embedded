@@ -7,6 +7,7 @@ void app_main(void) {
         .fw_version = "1.0.0",
         .wifi_ssid = CONFIG_PROXY_WIFI_SSID,
         .wifi_pass = CONFIG_PROXY_WIFI_PASSWORD,
+        .node_id = CONFIG_PROXY_NODE_ID,
         .proxy_id = CONFIG_PROXY_ID,
         .broker_uri = CONFIG_PROXY_BROKER_URI,
         .broker_username = CONFIG_PROXY_BROKER_USERNAME,

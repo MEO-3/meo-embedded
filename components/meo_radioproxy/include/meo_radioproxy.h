@@ -18,8 +18,9 @@ typedef struct {
     const char *wifi_ssid;
     const char *wifi_pass;
 
-    // Without an id or a URI, the hub link stays off
-    uint16_t proxy_id;      // assigned by the hub's host; 0 is not set
+    // Without both ids and a URI, the hub link stays off
+    const char *node_id;    // the hub's UUID, lowercase with hyphens
+    uint16_t proxy_id;      // assigned by the hub; 0 is not set
     const char *broker_uri; // mqtts:// or mqtt://
     const char *broker_username;
     const char *broker_password;

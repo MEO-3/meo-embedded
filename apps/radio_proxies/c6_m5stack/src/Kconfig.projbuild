@@ -10,12 +10,18 @@ menu "Radio proxy"
         string "Wi-Fi password"
         default ""
 
+    config PROXY_NODE_ID
+        string "Node ID"
+        default ""
+        help
+            The hub's UUID, lowercase with hyphens. Leave empty to run without the hub.
+
     config PROXY_ID
         int "Proxy ID"
         range 0 65535
         default 0
         help
-            The ID virtual-hostd assigned to this proxy. Leave at 0 to run without the hub.
+            The ID the hub assigned to this proxy. Leave at 0 to run without the hub.
 
     config PROXY_BROKER_URI
         string "Broker URI"

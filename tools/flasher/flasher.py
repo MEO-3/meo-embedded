@@ -29,11 +29,13 @@ class Setting(NamedTuple):
     is_secret: bool = False
 
 
+NODE_ID = "PROXY_NODE_ID"
 PROXY_ID = "PROXY_ID"
 BROKER_URI = "PROXY_BROKER_URI"
 SETTINGS = [
     Setting("Wi-Fi", "PROXY_WIFI_SSID", "SSID"),
     Setting("Wi-Fi", "PROXY_WIFI_PASSWORD", "Password", is_secret=True),
+    Setting("Hub", NODE_ID, "Node ID"),
     Setting("Hub", PROXY_ID, "Proxy ID", is_int=True),
     Setting("Hub", BROKER_URI, "Broker URI"),
     Setting("Hub", "PROXY_BROKER_USERNAME", "Username"),
@@ -97,6 +99,9 @@ def save_settings(path, settings, values):
 def check_settings(values):
     if any(not value.isprintable() for value in values.values()):
         return "Settings cannot contain line breaks or control characters."
+    node_id = values.get(NODE_ID, "")
+    if node_id and not re.fullmatch(r"[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}", node_id):
+        return "Node ID must be a UUID, lowercase with hyphens."
     proxy_id = values.get(PROXY_ID, "0")
     if not re.fullmatch(r"0|[1-9][0-9]{0,4}", proxy_id) or int(proxy_id) > 65535:
         return "Proxy ID must be from 0 to 65535, without leading zeros."

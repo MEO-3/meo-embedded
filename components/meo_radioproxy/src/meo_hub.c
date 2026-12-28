@@ -8,9 +8,9 @@
 
 static const char *TAG = "HUB";
 
-static char s_prefix[24];
-static char s_topic_state[40];
-static char s_topic_req[40];
+static char s_prefix[64];
+static char s_topic_state[80];
+static char s_topic_req[80];
 static char *s_state_online;
 
 static char *build_state(const char *model, const char *fw_version) {
@@ -37,8 +37,8 @@ static void on_connection(bool connected) {
 }
 
 void meo_hub_start(const meo_radioproxy_config_t *config) {
-    if (!config->proxy_id || !config->broker_uri || !config->broker_uri[0]) {
-        ESP_LOGW(TAG, "No proxy ID or broker set; MQTT is off");
+    if (!config->node_id || !config->node_id[0] || !config->proxy_id || !config->broker_uri || !config->broker_uri[0]) {
+        ESP_LOGW(TAG, "No node ID, proxy ID or broker set; MQTT is off");
         return;
     }
     s_state_online = build_state(config->model, config->fw_version);
@@ -46,9 +46,9 @@ void meo_hub_start(const meo_radioproxy_config_t *config) {
         ESP_LOGE(TAG, "Out of memory; MQTT is off");
         return;
     }
-    char id[6];
-    snprintf(id, sizeof(id), "%u", config->proxy_id);
-    snprintf(s_prefix, sizeof(s_prefix), "meo/v1/proxy/%s/", id);
+    char id[43]; // UUID, colon and up to 5 digits
+    snprintf(id, sizeof(id), "%s:%u", config->node_id, config->proxy_id);
+    snprintf(s_prefix, sizeof(s_prefix), "meo/v1/node/%s/proxy/%u/", config->node_id, config->proxy_id);
     snprintf(s_topic_state, sizeof(s_topic_state), "%sstate", s_prefix);
     snprintf(s_topic_req, sizeof(s_topic_req), "%szigbee/req", s_prefix);
 

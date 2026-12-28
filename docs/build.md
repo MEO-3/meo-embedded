@@ -12,7 +12,7 @@ The [flasher](flasher.md) does the same from a window.
 
 ## Radio proxy settings
 
-Devices get their network over BLE. A radio proxy has its Wi-Fi, proxy ID and broker built in; set them in the flasher, or under "Radio proxy" in:
+Devices get their network over BLE. A radio proxy has its Wi-Fi, node ID, proxy ID and broker built in; set them in the flasher, or under "Radio proxy" in:
 
 ```bash
 pio run -d apps/radio_proxies/c6_m5stack -t menuconfig
