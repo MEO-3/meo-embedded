@@ -10,25 +10,32 @@
 ## meo_device
 
 - Advertises BLE provisioning and walks the MEO provisioning GATT contract
-- Joins Wi-Fi with the credentials the edge writes, and reconnects by itself
-- Uses the `devId` the edge assigns during provisioning in its MQTT topics and as its client id
-- Reports device model, firmware version, and declared properties and actions to the edge during provisioning
+- Joins Wi-Fi with the credentials the hub writes, and reconnects by itself
+- Uses the `devId` the hub assigns during provisioning in its MQTT topics and as its client id
+- Reports device model, firmware version, and declared properties and actions to the hub during provisioning
 
 ```c
-#include <meo.h>
+#include <meo_device.h>
+#include <stdlib.h>
 
-static bool set_motor(uint8_t channel, int16_t speed) { /* ... */ return true; }
+static meo_err_t set_motor(uint8_t channel, int16_t speed) { /* ... */ return MEO_OK; }
 
 void app_main(void) {
-    // The edge reads these over BLE during provisioning
-    uint8_t temp = meo_add_prop(MEO_PROP_TEMPERATURE, NULL, 0); // read-only
-    meo_add_prop(MEO_PROP_SPEED, set_motor, 0);
+    const meo_device_config_t config = {.model = "Classroom Weather Station"};
+    if (meo_device_init(&config, NULL) != MEO_OK) {
+        abort();
+    }
 
-    const meo_config_t config = {.model = "Classroom Weather Station"};
-    ESP_ERROR_CHECK(meo_start(&config));
+    // The hub reads these over BLE during provisioning
+    uint8_t temp = meo_device_add_prop(MEO_PROP_TEMPERATURE, NULL, 0); // read-only
+    meo_device_add_prop(MEO_PROP_SPEED, set_motor, 0);
+
+    if (meo_device_start() != MEO_OK) {
+        abort();
+    }
 
     // Later, from any task:
-    meo_notify(temp, 2345); // 23.45 °C, values are x100
+    meo_device_notify(temp, 2345); // 23.45 °C, values are x100
 }
 ```
 
@@ -39,4 +46,4 @@ See the [device library API](specs/specs__lib_api.md) for every call.
 - Runs the Zigbee coordinator, also while the hub is unreachable
 - Forwards raw Zigbee frames to and from the hub over MQTT, as `specs__radio_proxy.md` in the `meo` repo describes
 
-An app calls `meo_radioproxy_start` with its settings; see `apps/radio_proxies/c6_m5stack/src/main.c`.
+An app picks its radios in the config (`.enable_zigbee = true`) and calls `meo_radioproxy_start`; see `apps/radio_proxies/c6_m5stack/src/main.c`.

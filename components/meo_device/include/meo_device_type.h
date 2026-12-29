@@ -1,0 +1,41 @@
+#pragma once
+
+typedef enum {
+    MEO_PROP_GENERIC = 0,
+    MEO_PROP_SWITCH = 1,
+    MEO_PROP_BUTTON = 2,
+
+    MEO_PROP_BRIGHTNESS = 10,
+    MEO_PROP_HUE = 11,
+    MEO_PROP_SATURATION = 12,
+    MEO_PROP_COLOR_TEMP = 13,
+
+    MEO_PROP_TEMPERATURE = 20,
+    MEO_PROP_HUMIDITY = 21,
+    MEO_PROP_PRESSURE = 22,
+    MEO_PROP_SETPOINT = 23,
+
+    MEO_PROP_ILLUMINANCE = 30,
+    MEO_PROP_SOIL_MOISTURE = 31,
+    MEO_PROP_CO2 = 32,
+    MEO_PROP_PM25 = 33,
+
+    MEO_PROP_MOTION = 40,
+    MEO_PROP_CONTACT = 41,
+
+    MEO_PROP_ANGLE = 50,
+    MEO_PROP_SPEED = 51,
+    MEO_PROP_DISTANCE = 52,
+
+    MEO_PROP_VOLUME = 60,
+    MEO_PROP_SOUND_LEVEL = 61,
+
+    MEO_PROP_BATTERY = 70,
+    MEO_PROP_VOLTAGE = 71,
+    MEO_PROP_CURRENT = 72,
+    MEO_PROP_POWER = 73,
+} meo_prop_type_t;
+
+typedef enum {
+    MEO_ACT_IDENTIFY = 0,
+} meo_act_type_t;

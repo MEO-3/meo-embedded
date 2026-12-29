@@ -1,6 +1,12 @@
 idf_component_register(
-    SRCS "src/meo_hub.c" "src/meo_proxy.c" "src/meo_radioproxy.c" "src/meo_zigbee.c"
+    SRCS
+        "src/core/meo_radioproxy.c"
+        "src/radio/meo_radio.c"
+        "src/radio/zigbee/meo_zigbee.c"
+        "src/radio/zigbee/meo_radio_zigbee.c"
+        "src/transport/meo_transport_wifi.c"
     INCLUDE_DIRS "include"
     PRIV_INCLUDE_DIRS "src"
-    PRIV_REQUIRES esp_coex esp_event esp_timer mbedtls meo_common nvs_flash
+    REQUIRES meo_common
+    PRIV_REQUIRES esp_coex esp_event esp_timer mbedtls nvs_flash
 )

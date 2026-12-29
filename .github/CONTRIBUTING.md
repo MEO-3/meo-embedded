@@ -4,22 +4,20 @@ This is the ESP32 firmware that runs on MEO 3 devices and radio proxies. It's on
 
 ## Repo layout
 
-- `components/meo_common/` — code the other components share: `meo_wifi` (station), `meo_mqtt` (client) and `meo_json`. It reports through callbacks and depends on neither of them
+- `components/meo_common/` — code the other components share: `meo_wifi` (station) and `meo_mqtt` (client). It reports through callbacks and depends on neither of them
 - `components/meo_device/` — the device component:
-  - `include/` — the public API: `meo.h`, and the property and action types in `meo_types.h`
-  - `src/meo_device.c` — `meo_start`, the device task and lifecycle
-  - `src/meo_event` — the queue that carries Wi-Fi, MQTT and BLE events to the device task
-  - `src/meo_declaration` — holds the properties and actions the app adds, and builds the report the edge reads
-  - `src/meo_msg` — JSON messages and error codes
-  - `src/meo_provision` — BLE provisioning GATT service
-  - `src/meo_ble` — NimBLE setup and advertising
-  - `src/meo_storage` — persisted network config
+  - `include/` — the public API: `meo_device.h`, and the property and action types in `meo_device_type.h`
+  - `src/meo_device.c` — the device task and its state, the properties and actions the app adds, and the hub's requests on them. Knows no transport or pairing method; both report to it through callbacks
+  - `src/transport/meo_transport.h` — how the device reaches the hub; `meo_transport_wifi` implements it over Wi-Fi and MQTT
+  - `src/provision/meo_provision.h` — how the device is paired; `meo_provision_ble` implements it. `meo_device_info` builds the report the hub reads
+  - `src/ble/meo_ble` — the Bluetooth stack
+  - `src/storage/meo_storage` — settings kept across restarts
 - `components/meo_radioproxy/` — the radio proxy component:
   - `include/meo_radioproxy.h` — the public API
-  - `src/meo_radioproxy.c` — startup
-  - `src/meo_hub` — link to the hub's broker, and the proxy's state
-  - `src/meo_proxy` — translates between the hub's messages and the radio, on its own task
-  - `src/meo_zigbee` — Zigbee coordinator
+  - `src/core/meo_radioproxy` — startup
+  - `src/radio/meo_radio` — starts the radios the app enables and passes them the hub's requests
+  - `src/radio/<name>/` — one folder per radio. In `zigbee/`, `meo_zigbee` is the coordinator and `meo_radio_zigbee` translates between it and the hub's messages, on its own task
+  - `src/transport/meo_transport.h` — how the proxy reaches the hub; `meo_transport_wifi` implements it over Wi-Fi and MQTT
 - `components/drivers/` — hardware drivers that more than one app uses
 - `apps/devices/<name>/` — one PlatformIO project per product; drivers only it uses are in `src/peripherals/`
 - `apps/radio_proxies/<name>/` — one PlatformIO project per proxy board
@@ -38,20 +36,22 @@ See [Build and flash](../docs/build.md). There's no test suite yet.
 
 ## Threads
 
-In `meo_device`, Wi-Fi, MQTT and BLE callbacks run on their own tasks and only post to the event queue. The device task handles the events and calls every property, action and online handler, so handlers never run at the same time as each other. They do run alongside the app's own loop.
+In `meo_device`, Wi-Fi, MQTT and BLE callbacks run on their own tasks and only post to the queue in `meo_device.c`; malformed requests are answered on the MQTT task. A callback must never wait for room in the queue: MQTT holds a lock then that the device task needs to publish, so both would stop. The device task handles the events and calls every property, action and state handler, so handlers never run at the same time as each other. They do run alongside the app's own loop.
 
-In `meo_radioproxy`, the MQTT and Zigbee tasks each hold their library's lock during callbacks, so they only post to the proxy task, which calls both libraries.
+In `meo_radioproxy`, the MQTT and Zigbee tasks each hold their library's lock during callbacks, so they only post to the `radio_zigbee` task, which calls both libraries.
 
 ## Wire contract
 
-`meo_msg` implements `specs__device_mqtt.md`, `specs__dev_prop.md` and `specs__dev_act.md` in the `meo` repo. `meo_provision` mirrors `hub-integration/meo/src/provision/ble.rs` in `meo-edge`. `meo_radioproxy` implements `specs__radio_proxy.md` in the `meo` repo. There's no shared build-time check, so change both sides together (separate commits — independent repos).
+In `meo_device`, `meo_transport_wifi` and `meo_device.c` implement `specs__device_mqtt.md`, `specs__dev_prop.md` and `specs__dev_act.md` in the `meo` repo. `meo_provision_ble` mirrors `hub-integration/meo/src/provision/ble.rs` in `meo-edge`. `meo_radioproxy` implements `specs__radio_proxy.md` in the `meo` repo. There's no shared build-time check, so change both sides together (separate commits — independent repos).
 
 ## Conventions
 
 - Plain C. Strings live in fixed-size `char` buffers.
 - Public names start with `meo_` / `MEO_`; everything else in a `.c` file is `static`.
 - An app's `main.c` declares its functions at the top, then has `app_main`, then the function bodies.
-- Name functions verb first: `verb_noun` for `static` ones (`push_sensors`), `module_verb_noun` for public ones (`pca_set_motor`), or `module_verb` when the module is the noun (`button_poll`). Setup is `init`. Questions use `is` (`meo_is_provisioned`), and callbacks `on_event` (`on_online`).
+- Name functions verb first: `verb_noun` for `static` ones (`push_sensors`), `module_verb_noun` for public ones (`pca_set_motor`), or `module_verb` when the module is the noun (`button_poll`). Setup is `init`. Questions use `is` (`meo_wifi_is_connected`), and callbacks `on_event` (`on_message`).
+- Functions that can fail return `meo_err_t`. Where an ESP-IDF call fails, log its `esp_err_t` and return a `meo_err_t`. Use `bool` only for yes/no answers.
+- `transport/` and `provision/` have one header of plain functions, which each `meo_transport_<name>.c` or `meo_provision_<name>.c` implements. To add one, write a file with the same functions and choose it in `CMakeLists.txt`; nothing else changes.
 - Format with the checked-in `.clang-format`.
 - Commits: small and scoped; Conventional Commits style (`feat:`, `fix:`, `refactor:`, `docs:`) matches existing history.
 - Don't commit Wi-Fi credentials, device keys, or other runtime config.
