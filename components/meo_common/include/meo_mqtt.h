@@ -1,21 +1,21 @@
 #pragma once
 
-#include <mqtt_client.h>
+#include "meo_err.h"
 #include <stdbool.h>
 #include <stddef.h>
 
-// MQTT client. Runs in its own task and reconnects by itself.
+typedef void (*meo_mqtt_connection_cb)(bool connected);
+typedef void (*meo_mqtt_message_cb)(const char *topic, size_t topic_length, const char *payload, size_t length);
 
-// Both run on the MQTT task while it holds the client lock, so they must not block. on_connection
-// also gets false after each failed attempt to connect.
-typedef void (*meo_mqtt_connection_fn)(bool connected);
-typedef void (*meo_mqtt_message_fn)(const char *payload, size_t length);
+typedef struct {
+    const char *uri;
+    const char *client_id;
+    const char *ca_cert;
+    const char *client_cert;
+    const char *client_key;
+} meo_mqtt_config_t;
 
-// The keepalive and reconnect times in config are replaced; its strings are copied
-bool meo_mqtt_start(const esp_mqtt_client_config_t *config, meo_mqtt_connection_fn on_connection, meo_mqtt_message_fn on_message);
-
-// Drop the connection; the client then reconnects
+meo_err_t meo_mqtt_connect(const meo_mqtt_config_t *config, meo_mqtt_connection_cb on_connection, meo_mqtt_message_cb on_message);
 void meo_mqtt_reconnect(void);
-
-bool meo_mqtt_subscribe(const char *topic, int qos);
-bool meo_mqtt_publish(const char *topic, const char *payload, bool retain);
+meo_err_t meo_mqtt_subscribe(const char *topic, int qos);
+meo_err_t meo_mqtt_publish(const char *topic, const char *payload, bool retain);
