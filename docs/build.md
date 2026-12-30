@@ -8,14 +8,25 @@ pio run -d apps/radio_proxies/c6_m5stack -t upload    # flash
 pio device monitor -d apps/radio_proxies/c6_m5stack   # logs, over the native USB port
 ```
 
-The [flasher](flasher.md) does the same from a window.
-
-## Radio proxy settings
-
-Devices get their network over BLE. A radio proxy has its Wi-Fi, node ID, proxy ID and broker built in; set them in the flasher, or under "Radio proxy" in:
+MEO Studio does this in its Embedded pages, with the scripts of this repo. They need [uv](https://docs.astral.sh/uv/), which gets PlatformIO and everything else:
 
 ```bash
-pio run -d apps/radio_proxies/c6_m5stack -t menuconfig
+uv run --script tools/flash.py radio_proxies/c6_m5stack /dev/ttyACM0
+uv run --script tools/config.py radio_proxies/c6_m5stack /dev/ttyACM0 < config.json
 ```
 
-Both save to the app's `sdkconfig.<env>`, passwords included. Git ignores that file, but the passwords are also readable in the built firmware, so don't share a build that has them.
+Studio lists the apps in `apps/index.json`; add new ones there.
+
+## Config
+
+Devices get their network over BLE. A radio proxy gets its Wi-Fi, broker, IDs and certificates from `tools/config.py`, which replaces its `config` partition and leaves the firmware alone. Flash the app first: the board needs its partition table.
+
+`apps/index.json` lists the fields of each app:
+
+| `type` | Input in Studio | Type in NVS |
+|--------|-----------------|-------------|
+| `text`, `secret` | Text that matches `pattern` | string |
+| `number` | 1 to 65535 | `u16` |
+| `file` | A text file, such as a certificate | string |
+
+The values are in the NVS partition `config`, namespace `config`, under each field's `key` (at most 15 characters). They aren't encrypted, so anyone who has the board can read them.
