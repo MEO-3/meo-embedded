@@ -8,5 +8,5 @@ idf_component_register(
     INCLUDE_DIRS "include"
     PRIV_INCLUDE_DIRS "src"
     REQUIRES meo_common
-    PRIV_REQUIRES esp_coex esp_timer nvs_flash
+    PRIV_REQUIRES esp_coex esp_timer ieee802154 nvs_flash
 )

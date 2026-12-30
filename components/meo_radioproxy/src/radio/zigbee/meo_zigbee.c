@@ -1,5 +1,6 @@
 #include "radio/zigbee/meo_zigbee.h"
 #include "radio/zigbee/meo_radio_zigbee.h"
+#include <esp_ieee802154.h>
 #include <esp_log.h>
 #include <esp_timer.h>
 #include <esp_zigbee.h>
@@ -279,9 +280,12 @@ static void run(void *arg) {
 meo_err_t meo_zigbee_start(void) {
     s_running = xSemaphoreCreateBinary();
     const esp_timer_create_args_t timer = {.callback = on_retry, .name = "meo_zigbee_retry"};
+    const esp_ieee802154_coex_config_t normal_priority = esp_ieee802154_get_coex_config();
+    esp_ieee802154_set_coex_config((esp_ieee802154_coex_config_t){.idle = IEEE802154_HIGH, .txrx = IEEE802154_HIGH, .txrx_at = IEEE802154_HIGH});
     if (!s_running || esp_timer_create(&timer, &s_retry_timer) != ESP_OK || xTaskCreate(run, "zigbee", 8192, NULL, 5, NULL) != pdPASS) {
         return MEO_ERR_NO_MEM;
     }
     xSemaphoreTake(s_running, portMAX_DELAY);
+    esp_ieee802154_set_coex_config(normal_priority);
     return MEO_OK;
 }
