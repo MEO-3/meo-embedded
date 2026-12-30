@@ -16,10 +16,10 @@ This repo is open source. The firmware must work with a hub people run themselve
   - `src/storage/meo_storage` — settings kept across restarts
 - `components/meo_radioproxy/` — the radio proxy component:
   - `include/meo_radioproxy.h` — the public API
-  - `src/core/meo_radioproxy` — startup
-  - `src/radio/meo_radio` — starts the radios the app enables and passes them the hub's requests
+  - `src/meo_radioproxy.c` — the public API and the proxy's state: connects Wi-Fi, starts Zigbee, then connects MQTT, each once the one before is done
+  - `src/radioproxy` — how each of those is done: the config, Wi-Fi, MQTT and its topics, and erasing the Zigbee network
   - `src/radio/<name>/` — one folder per radio. In `zigbee/`, `meo_zigbee` is the coordinator and `meo_radio_zigbee` translates between it and the hub's messages, on its own task
-  - `src/transport/meo_transport.h` — how the proxy reaches the hub; `meo_transport_wifi` implements it over Wi-Fi and MQTT
+  - `src/storage/meo_storage` — reads and erases what is kept in flash; `radioproxy` decides when
 - `components/drivers/` — hardware drivers that more than one app uses
 - `apps/devices/<name>/` — one PlatformIO project per product; drivers only it uses are in `src/peripherals/`
 - `apps/radio_proxies/<name>/` — one PlatformIO project per proxy board
@@ -40,7 +40,7 @@ See [Build and flash](../docs/build.md). There's no test suite yet.
 
 In `meo_device`, Wi-Fi, MQTT and BLE callbacks run on their own tasks and only post to the queue in `meo_device.c`; malformed requests are answered on the MQTT task. A callback must never wait for room in the queue: MQTT holds a lock then that the device task needs to publish, so both would stop. The device task handles the events and calls every property, action and state handler, so handlers never run at the same time as each other. They do run alongside the app's own loop.
 
-In `meo_radioproxy`, the MQTT and Zigbee tasks each hold their library's lock during callbacks, so they only post to the `radio_zigbee` task, which calls both libraries.
+In `meo_radioproxy`, the MQTT and Zigbee tasks each hold their library's lock during callbacks, so they only post to the `radio_zigbee` task, which calls both libraries. `meo_radioproxy_start` creates a short-lived `connect` task that waits for Wi-Fi, then for the Zigbee network, and then connects MQTT, so the app is never blocked. Zigbee needs to come after Wi-Fi is connected: while Wi-Fi searches for its network, Zigbee gets too little time on the antenna to form one. The app's state handler runs on the MQTT task.
 
 ## Wire contract
 
@@ -53,7 +53,7 @@ In `meo_device`, `meo_transport_wifi` and `meo_device.c` implement `mqtt/device-
 - An app's `main.c` declares its functions at the top, then has `app_main`, then the function bodies.
 - Name functions verb first: `verb_noun` for `static` ones (`push_sensors`), `module_verb_noun` for public ones (`pca_set_motor`), or `module_verb` when the module is the noun (`button_poll`). Setup is `init`. Questions use `is` (`meo_wifi_is_connected`), and callbacks `on_event` (`on_message`).
 - Functions that can fail return `meo_err_t`. Where an ESP-IDF call fails, log its `esp_err_t` and return a `meo_err_t`. Use `bool` only for yes/no answers.
-- `transport/` and `provision/` have one header of plain functions, which each `meo_transport_<name>.c` or `meo_provision_<name>.c` implements. To add one, write a file with the same functions and choose it in `CMakeLists.txt`; nothing else changes.
+- In `meo_device`, `transport/` and `provision/` have one header of plain functions, which each `meo_transport_<name>.c` or `meo_provision_<name>.c` implements. To add one, write a file with the same functions and choose it in `CMakeLists.txt`; nothing else changes.
 - Format with the checked-in `.clang-format`.
 - Commits: small and scoped; Conventional Commits style (`feat:`, `fix:`, `refactor:`, `docs:`) matches existing history.
 - Don't commit Wi-Fi credentials, device keys, or other runtime config.

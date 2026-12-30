@@ -43,7 +43,15 @@ See the [device library API](specs/specs__lib_api.md) for every call.
 
 ## meo_radioproxy
 
-- Runs the Zigbee coordinator, also while the hub is unreachable
+- Starts the Zigbee coordinator once Wi-Fi is connected, and keeps it running if the connection is lost later
 - Forwards raw Zigbee frames to and from the hub over MQTT, as `docs/json/mqtt/radio-proxy-messages.json` in the `meo` repo describes
 
-An app picks its radios in the config (`.enable_zigbee = true`) and calls `meo_radioproxy_start`; see `apps/radio_proxies/c6_m5stack/src/main.c`.
+An app calls `meo_radioproxy_init`, then `meo_radioproxy_start`; see `apps/radio_proxies/c6_m5stack/src/main.c`. It can pass a callback that gets the state:
+
+| State | Meaning |
+|-------|---------|
+| `PAIRING` | No config yet. Waits for `tools/config.py`, which restarts the board |
+| `CONNECTING` | Trying to reach the hub, for as long as it takes |
+| `CONNECTED` | Connected to the broker and the Zigbee network is up, so it accepts requests |
+
+The Zigbee network belongs to one hub. A config for the same hub keeps it; one for another hub erases it. `meo_radioproxy_reset` erases both the config and the network, and restarts the board.

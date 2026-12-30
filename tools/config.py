@@ -2,7 +2,10 @@
 # requires-python = ">=3.11"
 # dependencies = ["cryptography>=43", "esptool>=5,<6", "esp-idf-nvs-partition-gen>=0.2"]
 # ///
-"""Writes an app's config to a board. Reads the values from stdin, as a JSON object."""
+"""Writes an app's config to a board. Reads the values from stdin, as a JSON object.
+
+The fields are in partitions. Give all the fields of a partition, or none to keep what it holds.
+"""
 
 import argparse
 import csv
@@ -19,7 +22,6 @@ from cryptography.hazmat.primitives.serialization import load_pem_private_key
 from cryptography.x509.oid import NameOID
 
 APPS = Path(__file__).resolve().parents[1] / "apps"
-PARTITION = "config"  # also the NVS namespace
 PARTITION_TABLE_OFFSET = 0x8000
 PARTITION_TABLE_SIZE = 0xC00
 PARTITION_ENTRY = struct.Struct("<HBBII16sI")
@@ -39,14 +41,29 @@ def load_fields(app_id):
     fail(f"apps/index.json has no app {app_id}.")
 
 
-def check_values(fields, values):
-    missing = [field["label"] for field in fields if not values.get(field["key"])]
+def group_fields(fields, values):
+    """Returns the fields to write, by partition."""
+    groups = {}
+    for field in fields:
+        groups.setdefault(field["partition"], []).append(field)
+    given = {
+        partition: group
+        for partition, group in groups.items()
+        if any(values.get(field["key"]) for field in group)
+    }
+    missing = [
+        field["label"]
+        for group in (given or groups).values()
+        for field in group
+        if not values.get(field["key"])
+    ]
     if missing:
         fail(f"Missing: {', '.join(missing)}.")
+    return given
 
 
 def read_ids(values):
-    """Returns the node ID and proxy ID, which the broker reads from the same certificate."""
+    """Returns the hub ID and proxy ID, which the broker reads from the same certificate."""
     try:
         certificate = x509.load_pem_x509_certificate(values["client_cert"].encode())
         key = load_pem_private_key(values["client_key"].encode(), password=None)
@@ -64,24 +81,24 @@ def read_ids(values):
     return match[1], match[2]
 
 
-def write_csv(path, fields, values):
+def write_csv(path, partition, fields, values):
     with path.open("w", newline="", encoding="utf-8") as file:
         writer = csv.writer(file)
         writer.writerow(["key", "type", "encoding", "value"])
-        writer.writerow([PARTITION, "namespace", "", ""])
+        writer.writerow([partition, "namespace", "", ""])
         for field in fields:
             writer.writerow([field["key"], "data", "string", values[field["key"]]])
-        if "client_cert" in values:
-            node_id, proxy_id = read_ids(values)
-            writer.writerow(["node_id", "data", "string", node_id])
+        if any(field["key"] == "client_cert" for field in fields):
+            hub_id, proxy_id = read_ids(values)
+            writer.writerow(["hub_id", "data", "string", hub_id])
             writer.writerow(["proxy_id", "data", "u16", proxy_id])
 
 
-def find_partition(table):
+def find_partition(table, partition):
     for magic, _, _, offset, size, name, _ in PARTITION_ENTRY.iter_unpack(table):
-        if magic == PARTITION_MAGIC and name.rstrip(b"\0") == PARTITION.encode():
+        if magic == PARTITION_MAGIC and name.rstrip(b"\0") == partition.encode():
             return offset, size
-    fail("This board has no place for the config. Flash the app first.")
+    fail(f"This board has no {partition} partition. Flash the app first.")
 
 
 def run_module(*args):
@@ -98,18 +115,25 @@ def main():
 
     fields = load_fields(args.app)
     values = json.load(sys.stdin)
-    check_values(fields, values)
+    groups = group_fields(fields, values)
 
     # Only this user can read the folder, and it is deleted at the end: the files hold secrets
     with tempfile.TemporaryDirectory() as folder:
-        table, source, image = (Path(folder) / name for name in ("table.bin", "config.csv", "config.bin"))
+        folder = Path(folder)
+        table = folder / "table.bin"
         esptool = ["esptool", "--port", args.port]
 
-        write_csv(source, fields, values)
+        for partition, group in groups.items():
+            write_csv(folder / f"{partition}.csv", partition, group, values)
         run_module(*esptool, "read-flash", PARTITION_TABLE_OFFSET, PARTITION_TABLE_SIZE, table)
-        offset, size = find_partition(table.read_bytes())
-        run_module("esp_idf_nvs_partition_gen", "generate", source, image, size)
-        run_module(*esptool, "write-flash", offset, image)
+
+        images = []
+        for partition in groups:
+            offset, size = find_partition(table.read_bytes(), partition)
+            source, image = folder / f"{partition}.csv", folder / f"{partition}.bin"
+            run_module("esp_idf_nvs_partition_gen", "generate", source, image, size)
+            images += [offset, image]
+        run_module(*esptool, "write-flash", *images)
 
 
 if __name__ == "__main__":

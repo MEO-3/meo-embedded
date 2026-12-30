@@ -9,6 +9,7 @@
       "config": [
         {
           "key": "wifi_ssid",
+          "partition": "wifi",
           "label": "Wi-Fi name",
           "type": "text",
           "pattern": ".{1,32}",
@@ -16,6 +17,7 @@
         },
         {
           "key": "wifi_password",
+          "partition": "wifi",
           "label": "Wi-Fi password",
           "type": "secret",
           "pattern": ".{8,63}",
@@ -23,6 +25,7 @@
         },
         {
           "key": "broker_uri",
+          "partition": "config",
           "label": "Broker address",
           "type": "text",
           "pattern": "mqtts://.+",
@@ -30,18 +33,21 @@
         },
         {
           "key": "ca_cert",
+          "partition": "config",
           "label": "CA certificate",
           "type": "file",
           "hint": "ca.crt"
         },
         {
           "key": "client_cert",
+          "partition": "config",
           "label": "Certificate",
           "type": "file",
           "hint": "client.crt"
         },
         {
           "key": "client_key",
+          "partition": "config",
           "label": "Private key",
           "type": "file",
           "hint": "client.key"
