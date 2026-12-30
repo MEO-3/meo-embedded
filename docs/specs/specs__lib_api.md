@@ -39,7 +39,7 @@ void app_main(void) {
 
 The config is copied, but the strings it points to must stay valid while the device runs.
 
-The device joins the Wi-Fi network it was provisioned with. If it has none, has no `devId`, or cannot join within 15 s, it advertises over BLE; meanwhile it keeps retrying the network it has.
+The device joins the Wi-Fi network it was provisioned with. If it has none, has no `elmId`, or cannot join within 15 s, it advertises over BLE; meanwhile it keeps retrying the network it has.
 
 ## Handlers
 

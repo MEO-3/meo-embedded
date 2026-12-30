@@ -11,7 +11,7 @@
 
 - Advertises BLE provisioning and walks the MEO provisioning GATT contract
 - Joins Wi-Fi with the credentials the hub writes, and reconnects by itself
-- Uses the `devId` the hub assigns during provisioning in its MQTT topics and as its client id
+- Uses the `elmId` the hub assigns during provisioning in its MQTT topics and as its client id
 - Reports device model, firmware version, and declared properties and actions to the hub during provisioning
 
 ```c
