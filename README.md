@@ -22,3 +22,7 @@ pio run -d apps/radio_proxies/c6_m5stack -t upload     # build and flash
 | [Components](docs/components.md) | What each shared component does, and a minimal device |
 | [Device library API](docs/specs/specs__lib_api.md) | Every `meo_device` call and its rules |
 | [Contributing](.github/CONTRIBUTING.md) | Repo layout, threads and code conventions |
+
+## License
+
+[Apache-2.0](LICENSE). You can use the components in closed firmware.

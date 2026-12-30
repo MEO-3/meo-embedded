@@ -1,6 +1,8 @@
 # Contributing
 
-This is the ESP32 firmware that runs on MEO 3 devices and radio proxies. It's one of four independent repos in the MEO 3 workspace (`meo-edge` edge service, `meo-cloud`, this firmware, `meo` packaging and specs); commit in each separately.
+This is the ESP32 firmware that runs on MEO 3 devices and radio proxies. The workspace is made of independent repos (`meo` docs and specs, `meo-hub`, this firmware, and the private cloud and apps); commit in each separately.
+
+This repo is open source. The firmware must work with a hub people run themselves, and must not depend on a private repo.
 
 ## Repo layout
 
@@ -42,7 +44,7 @@ In `meo_radioproxy`, the MQTT and Zigbee tasks each hold their library's lock du
 
 ## Wire contract
 
-In `meo_device`, `meo_transport_wifi` and `meo_device.c` implement `mqtt/device-messages`, `device-model/properties` and `device-model/actions` from `docs/json/` in the `meo` repo. `meo_provision_ble` mirrors `hub-integration/meo/src/provision/ble.rs` in `meo-edge`. `meo_radioproxy` implements `mqtt/radio-proxy-messages` from there. There's no shared build-time check, so change both sides together (separate commits — independent repos).
+In `meo_device`, `meo_transport_wifi` and `meo_device.c` implement `mqtt/device-messages`, `device-model/properties` and `device-model/actions` from `docs/json/` in the `meo` repo. `meo_provision_ble` mirrors `hub-integration/meo/src/provision/ble.rs` in `meo-hub`. `meo_radioproxy` implements `mqtt/radio-proxy-messages` from there. There's no shared build-time check, so change both sides together (separate commits — independent repos).
 
 ## Conventions
 

@@ -8,7 +8,7 @@ pio run -d apps/radio_proxies/c6_m5stack -t upload    # flash
 pio device monitor -d apps/radio_proxies/c6_m5stack   # logs, over the native USB port
 ```
 
-MEO Studio does this in its Embedded pages, with the scripts of this repo. They need [uv](https://docs.astral.sh/uv/), which gets PlatformIO and everything else:
+The scripts of this repo do the same, and also write the config. They need [uv](https://docs.astral.sh/uv/), which gets PlatformIO and everything else:
 
 ```bash
 uv run --script tools/flash.py radio_proxies/c6_m5stack /dev/ttyACM0
