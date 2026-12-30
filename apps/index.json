@@ -2,17 +2,50 @@
   "apps": [
     {
       "id": "radio_proxies/c6_m5stack",
-      "title": "Radio proxy, M5Stack NanoC6",
-      "description": "Lends its Zigbee radio to a hub.",
+      "title": "M5Stack NanoC6",
+      "kind": "Radio proxy",
+      "chip": "ESP32-C6",
+      "description": "M5NanoC6 Radio Proxy",
       "config": [
-        { "key": "wifi_ssid", "label": "Wi-Fi name", "type": "text", "pattern": ".{1,32}", "hint": "2.4 GHz network" },
-        { "key": "wifi_password", "label": "Wi-Fi password", "type": "secret", "pattern": ".{8,63}", "hint": "8 to 63 characters" },
-        { "key": "broker_uri", "label": "Broker address", "type": "text", "pattern": "mqtts://.+", "hint": "mqtts://broker.example.com:8883" },
-        { "key": "node_id", "label": "Node ID", "type": "text", "pattern": "[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}", "hint": "ID of the hub, a lowercase UUID" },
-        { "key": "proxy_id", "label": "Proxy ID", "type": "number", "hint": "1 to 65535, given by the hub" },
-        { "key": "ca_cert", "label": "Broker CA", "type": "file", "hint": "ca.crt" },
-        { "key": "client_cert", "label": "Certificate", "type": "file", "hint": "client.crt" },
-        { "key": "client_key", "label": "Private key", "type": "file", "hint": "client.key" }
+        {
+          "key": "wifi_ssid",
+          "label": "Wi-Fi name",
+          "type": "text",
+          "pattern": ".{1,32}",
+          "hint": "2.4 GHz network"
+        },
+        {
+          "key": "wifi_password",
+          "label": "Wi-Fi password",
+          "type": "secret",
+          "pattern": ".{8,63}",
+          "hint": "8 to 63 characters"
+        },
+        {
+          "key": "broker_uri",
+          "label": "Broker address",
+          "type": "text",
+          "pattern": "mqtts://.+",
+          "hint": "mqtts://broker.example.com:8883"
+        },
+        {
+          "key": "ca_cert",
+          "label": "CA certificate",
+          "type": "file",
+          "hint": "ca.crt"
+        },
+        {
+          "key": "client_cert",
+          "label": "Certificate",
+          "type": "file",
+          "hint": "client.crt"
+        },
+        {
+          "key": "client_key",
+          "label": "Private key",
+          "type": "file",
+          "hint": "client.key"
+        }
       ]
     }
   ]

@@ -1,17 +1,22 @@
 # /// script
 # requires-python = ">=3.11"
-# dependencies = ["esptool>=5,<6", "esp-idf-nvs-partition-gen>=0.2"]
+# dependencies = ["cryptography>=43", "esptool>=5,<6", "esp-idf-nvs-partition-gen>=0.2"]
 # ///
 """Writes an app's config to a board. Reads the values from stdin, as a JSON object."""
 
 import argparse
 import csv
 import json
+import re
 import struct
 import subprocess
 import sys
 import tempfile
 from pathlib import Path
+
+from cryptography import x509
+from cryptography.hazmat.primitives.serialization import load_pem_private_key
+from cryptography.x509.oid import NameOID
 
 APPS = Path(__file__).resolve().parents[1] / "apps"
 PARTITION = "config"  # also the NVS namespace
@@ -19,6 +24,11 @@ PARTITION_TABLE_OFFSET = 0x8000
 PARTITION_TABLE_SIZE = 0xC00
 PARTITION_ENTRY = struct.Struct("<HBBII16sI")
 PARTITION_MAGIC = 0x50AA
+PROXY_NAME = re.compile(r"([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}):([1-9][0-9]{0,4})")
+
+
+def fail(reason):
+    sys.exit(f"Error: {reason}")
 
 
 def load_fields(app_id):
@@ -26,13 +36,32 @@ def load_fields(app_id):
     for app in index["apps"]:
         if app["id"] == app_id:
             return app["config"]
-    sys.exit(f"apps/index.json has no app {app_id}.")
+    fail(f"apps/index.json has no app {app_id}.")
 
 
 def check_values(fields, values):
     missing = [field["label"] for field in fields if not values.get(field["key"])]
     if missing:
-        sys.exit(f"Missing: {', '.join(missing)}.")
+        fail(f"Missing: {', '.join(missing)}.")
+
+
+def read_ids(values):
+    """Returns the node ID and proxy ID, which the broker reads from the same certificate."""
+    try:
+        certificate = x509.load_pem_x509_certificate(values["client_cert"].encode())
+        key = load_pem_private_key(values["client_key"].encode(), password=None)
+        x509.load_pem_x509_certificate(values["ca_cert"].encode())
+    except (ValueError, TypeError):
+        fail("A certificate or the private key can't be read. Check that each file is in its own place.")
+    if key.public_key() != certificate.public_key():
+        fail("The private key doesn't belong to the certificate.")
+
+    name = certificate.subject.get_attributes_for_oid(NameOID.COMMON_NAME)
+    name = name[0].value if name else "nobody"
+    match = PROXY_NAME.fullmatch(name)
+    if not match:
+        fail(f"This certificate is for {name}, not for a radio proxy.")
+    return match[1], match[2]
 
 
 def write_csv(path, fields, values):
@@ -41,15 +70,18 @@ def write_csv(path, fields, values):
         writer.writerow(["key", "type", "encoding", "value"])
         writer.writerow([PARTITION, "namespace", "", ""])
         for field in fields:
-            encoding = "u16" if field["type"] == "number" else "string"
-            writer.writerow([field["key"], "data", encoding, values[field["key"]]])
+            writer.writerow([field["key"], "data", "string", values[field["key"]]])
+        if "client_cert" in values:
+            node_id, proxy_id = read_ids(values)
+            writer.writerow(["node_id", "data", "string", node_id])
+            writer.writerow(["proxy_id", "data", "u16", proxy_id])
 
 
 def find_partition(table):
     for magic, _, _, offset, size, name, _ in PARTITION_ENTRY.iter_unpack(table):
         if magic == PARTITION_MAGIC and name.rstrip(b"\0") == PARTITION.encode():
             return offset, size
-    sys.exit("This board has no place for the config. Flash the app first.")
+    fail("This board has no place for the config. Flash the app first.")
 
 
 def run_module(*args):
@@ -73,9 +105,9 @@ def main():
         table, source, image = (Path(folder) / name for name in ("table.bin", "config.csv", "config.bin"))
         esptool = ["esptool", "--port", args.port]
 
+        write_csv(source, fields, values)
         run_module(*esptool, "read-flash", PARTITION_TABLE_OFFSET, PARTITION_TABLE_SIZE, table)
         offset, size = find_partition(table.read_bytes())
-        write_csv(source, fields, values)
         run_module("esp_idf_nvs_partition_gen", "generate", source, image, size)
         run_module(*esptool, "write-flash", offset, image)
 
