@@ -41,6 +41,9 @@ meo_err_t meo_mqtt_connect(const meo_mqtt_config_t *config, meo_mqtt_connection_
         .credentials.authentication.certificate = config->client_cert,
         .credentials.authentication.key = config->client_key,
         .session.keepalive = 15,
+        .session.last_will.topic = config->will_topic,
+        .session.last_will.msg = config->will_payload,
+        .session.last_will.retain = true,
         .network.reconnect_timeout_ms = 5000,
     };
     s_client = esp_mqtt_client_init(&client);

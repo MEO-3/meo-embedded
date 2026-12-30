@@ -13,6 +13,8 @@ typedef struct {
     const char *ca_cert;
     const char *client_cert;
     const char *client_key;
+    const char *will_topic;
+    const char *will_payload;
 } meo_mqtt_config_t;
 
 meo_err_t meo_mqtt_connect(const meo_mqtt_config_t *config, meo_mqtt_connection_cb on_connection, meo_mqtt_message_cb on_message);
