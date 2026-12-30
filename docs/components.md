@@ -44,6 +44,6 @@ See the [device library API](specs/specs__lib_api.md) for every call.
 ## meo_radioproxy
 
 - Runs the Zigbee coordinator, also while the hub is unreachable
-- Forwards raw Zigbee frames to and from the hub over MQTT, as `specs__radio_proxy.md` in the `meo` repo describes
+- Forwards raw Zigbee frames to and from the hub over MQTT, as `docs/json/mqtt/radio-proxy-messages.json` in the `meo` repo describes
 
 An app picks its radios in the config (`.enable_zigbee = true`) and calls `meo_radioproxy_start`; see `apps/radio_proxies/c6_m5stack/src/main.c`.

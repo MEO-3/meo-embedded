@@ -21,7 +21,7 @@ This is the ESP32 firmware that runs on MEO 3 devices and radio proxies. It's on
 - `components/drivers/` — hardware drivers that more than one app uses
 - `apps/devices/<name>/` — one PlatformIO project per product; drivers only it uses are in `src/peripherals/`
 - `apps/radio_proxies/<name>/` — one PlatformIO project per proxy board
-- `tools/flasher/` — desktop tool to configure, build and flash the apps; a uv project
+- `tools/` — scripts that flash and configure a board; MEO Studio runs them
 - `docs/` — guides, and the `meo_device` API in `specs/specs__lib_api.md`
 
 ## Build, flash, monitor
@@ -42,7 +42,7 @@ In `meo_radioproxy`, the MQTT and Zigbee tasks each hold their library's lock du
 
 ## Wire contract
 
-In `meo_device`, `meo_transport_wifi` and `meo_device.c` implement `specs__device_mqtt.md`, `specs__dev_prop.md` and `specs__dev_act.md` in the `meo` repo. `meo_provision_ble` mirrors `hub-integration/meo/src/provision/ble.rs` in `meo-edge`. `meo_radioproxy` implements `specs__radio_proxy.md` in the `meo` repo. There's no shared build-time check, so change both sides together (separate commits — independent repos).
+In `meo_device`, `meo_transport_wifi` and `meo_device.c` implement `mqtt/device-messages`, `device-model/properties` and `device-model/actions` from `docs/json/` in the `meo` repo. `meo_provision_ble` mirrors `hub-integration/meo/src/provision/ble.rs` in `meo-edge`. `meo_radioproxy` implements `mqtt/radio-proxy-messages` from there. There's no shared build-time check, so change both sides together (separate commits — independent repos).
 
 ## Conventions
 
